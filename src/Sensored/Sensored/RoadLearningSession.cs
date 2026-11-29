@@ -101,8 +101,12 @@ internal sealed record RoadLearningProgress(RoadLearningWaitState State, int Sec
 /// <summary>Opt-in shadow interpretation; answers never change physical fusion or calibration.</summary>
 internal sealed class RoadLearningSession
 {
-    internal const string ModelVersion = "road-rules-v1";
+    internal const string ModelVersion = "road-rules-v2";
     internal static readonly TimeSpan Window = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan VibrationWindow = TimeSpan.FromSeconds(10);
+    // Thresholds in g; consumer IMUs read high, so level 1 starts above the threshold rather than at zero.
+    private const double RoughThreshold = 0.05, RoughLevelStep = 0.04;
+    private const double WaveThreshold = 0.03, WaveLevelStep = 0.03;
     internal static readonly TimeSpan QuestionLifetime = TimeSpan.FromSeconds(10);
     private readonly object _gate = new();
     private readonly Queue<RoadLearningSample> _samples = new();
@@ -419,9 +423,7 @@ internal sealed class RoadLearningSession
             RoadLearningSample? last = recent.LastOrDefault();
             bool fresh = last is not null && now - last.MeasuredAt <= TimeSpan.FromSeconds(2);
             double? acceleration = fresh ? Derivative(recent) : null;
-            double[] magnitudes = [.. recent.Where(item => item.AccelerationMagnitude is not null)
-                .Select(item => item.AccelerationMagnitude!.Value)];
-            double? vibration = fresh && magnitudes.Length >= 10 ? StandardDeviation(magnitudes) : null;
+            double? vibration = fresh ? AnalyzeVibration(window, now)?.Roughness : null;
             return new RoadSourceEvidence(source switch
             {
                 LearningSource.Gps => "GPS v/a",
@@ -459,10 +461,50 @@ internal sealed class RoadLearningSession
             * (item.Speed!.Value - meanSpeed)) / denominator;
     }
 
-    private static double StandardDeviation(double[] values)
+    private sealed record VibrationFeatures(double Roughness, double Wave);
+
+    /// <summary>
+    /// Splits acceleration magnitude (g) into fast roughness (residual within 0.25 s slots) and slow heave
+    /// (slot means minus a 3 s centred trend, roughly 0.3-2 Hz). Each is reported as the 30th percentile of
+    /// per-second / per-two-second RMS over the last 10 s, so it must persist in ~70% of the window and one or
+    /// two potholes on an otherwise smooth road do not count.
+    /// </summary>
+    private static VibrationFeatures? AnalyzeVibration(IEnumerable<RoadLearningSample> samples, DateTimeOffset now)
     {
-        double mean = values.Average();
-        return Math.Sqrt(values.Average(value => (value - mean) * (value - mean)));
+        const double slotSeconds = 0.25;
+        int slotCount = (int)(VibrationWindow.TotalSeconds / slotSeconds);
+        DateTimeOffset start = now - VibrationWindow;
+        var slots = samples
+            .Where(item => item.AccelerationMagnitude is not null && item.MeasuredAt > start && item.MeasuredAt <= now)
+            .GroupBy(item => Math.Min((int)((item.MeasuredAt - start).TotalSeconds / slotSeconds), slotCount - 1))
+            .OrderBy(group => group.Key)
+            .Select(group =>
+            {
+                double[] values = [.. group.Select(item => item.AccelerationMagnitude!.Value)];
+                return (Key: group.Key, Mean: values.Average(), Values: values);
+            })
+            .ToArray();
+
+        double[] roughness = [.. slots.GroupBy(slot => slot.Key / 4)
+            .Where(second => second.Sum(slot => slot.Values.Length) >= 4)
+            .Select(second => Math.Sqrt(second
+                .SelectMany(slot => slot.Values.Select(value => (value - slot.Mean) * (value - slot.Mean)))
+                .Average()))];
+        double[] wave = [.. slots
+            .Select(slot => (slot.Key, Value: slot.Mean - slots
+                .Where(other => Math.Abs(other.Key - slot.Key) <= 6).Average(other => other.Mean)))
+            .GroupBy(item => item.Key / 8)
+            .Where(segment => segment.Count() >= 6)
+            .Select(segment => Math.Sqrt(segment.Average(item => item.Value * item.Value)))];
+        return roughness.Length >= 8 && wave.Length >= 4
+            ? new(LowerPercentile(roughness), LowerPercentile(wave))
+            : null;
+    }
+
+    private static double LowerPercentile(double[] values)
+    {
+        double[] sorted = [.. values.Order()];
+        return sorted[(int)Math.Floor(0.3 * (sorted.Length - 1))];
     }
 
     private static bool SpeedSourcesConflict(RoadSourceEvidence gps, RoadSourceEvidence vehicle)
@@ -672,17 +714,23 @@ internal sealed class RoadLearningSession
             level = Level(Math.Abs(a), 0.7);
         }
 
-        if (condition is null && speed > 2 && imu.Vibration > 0.035)
+        VibrationFeatures? internalVibration = null;
+        if (condition is null && speed > 2 && imu.Vibration is not null
+            && AnalyzeVibration(samples.Where(item => item.Source == LearningSource.Internal), now) is { } features)
         {
-            // Separate slow waves from fast roughness using one-second magnitude means.
-            double[] bins = [.. samples.Where(item => item.Source == LearningSource.Internal
-                && item.AccelerationMagnitude is not null)
-                .GroupBy(item => (long)(item.MeasuredAt - samples[0].ReceivedAt).TotalSeconds)
-                .Select(group => group.Average(item => item.AccelerationMagnitude!.Value))];
-            bool wavy = bins.Length >= 10 && StandardDeviation(bins) > imu.Vibration * 0.65;
-            condition = wavy ? RoadCondition.WavyRoad : RoadCondition.RoughRoad;
-            level = Level(imu.Vibration.Value, 0.04);
-            usesVibration = true;
+            // Body heave (waves) and fast roughness must each be sustained; isolated potholes are not a road class.
+            if (features.Wave > WaveThreshold && features.Wave >= features.Roughness)
+            {
+                (condition, level) = (RoadCondition.WavyRoad, Level(features.Wave - WaveThreshold, WaveLevelStep));
+            }
+            else if (features.Roughness > RoughThreshold)
+            {
+                (condition, level) = (RoadCondition.RoughRoad,
+                    Level(features.Roughness - RoughThreshold, RoughLevelStep));
+            }
+
+            usesVibration = condition is not null;
+            internalVibration = features;
         }
 
         if (condition is null)
@@ -736,7 +784,12 @@ internal sealed class RoadLearningSession
             if (usesPitch) { used.Add("supported pitch (grade)"); }
             if (usesLateral) { used.Add("supported lateral acceleration; bank and turn remain confounded"); }
             if (usesLongitudinal) { used.Add("supported longitudinal acceleration opposing speed slope"); }
-            if (usesVibration) { used.Add("device-frame acceleration magnitude variability"); }
+            if (usesVibration)
+            {
+                used.Add(condition == RoadCondition.WavyRoad
+                    ? "sustained 0.3-2 Hz device-frame acceleration magnitude heave"
+                    : "sustained fast device-frame acceleration magnitude variability (isolated spikes ignored)");
+            }
             sources[(int)LearningSource.Internal] = imu with
             {
                 Contribution = 2,
@@ -745,8 +798,11 @@ internal sealed class RoadLearningSession
         }
 
         RoadSourceEvidence bluetooth = sources[(int)LearningSource.Bluetooth];
-        if (usesVibration && bluetooth.Vibration is { } vibration && imu.Vibration is { } internalVibration
-            && Math.Abs(vibration - internalVibration) < 0.04)
+        if (usesVibration && bluetooth.Vibration is not null && internalVibration is { } own
+            && AnalyzeVibration(samples.Where(item => item.Source == LearningSource.Bluetooth), now) is { } external
+            && (condition == RoadCondition.WavyRoad
+                ? external.Wave > WaveThreshold && Math.Abs(external.Wave - own.Wave) < 0.04
+                : external.Roughness > RoughThreshold && Math.Abs(external.Roughness - own.Roughness) < 0.04))
         {
             sources[(int)LearningSource.Bluetooth] = bluetooth with
             {
