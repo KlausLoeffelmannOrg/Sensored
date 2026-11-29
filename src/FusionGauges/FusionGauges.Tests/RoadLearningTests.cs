@@ -255,7 +255,7 @@ public sealed class RoadLearningTests
 
     [Theory]
     [InlineData(5, (int)RoadCondition.RoughRoad)]
-    [InlineData(0.15, (int)RoadCondition.WavyRoad)]
+    [InlineData(1, (int)RoadCondition.WavyRoad)]
     public void VibrationRulesRetainSensorProvenance(double frequency, int expected)
     {
         RoadLearningSession session = new("vibration-profile");
@@ -277,6 +277,40 @@ public sealed class RoadLearningTests
         Assert.Equal((RoadCondition)expected, question.Condition);
         Assert.True(question.Sources[(int)LearningSource.Internal].Contribution > 0);
         Assert.Equal(0, question.Sources[(int)LearningSource.Bluetooth].Contribution);
+    }
+
+    [Theory]
+    [InlineData(0.6, 0.005, null)]
+    [InlineData(0.6, 0.1, 1)]
+    public void IsolatedPotholesOnSmoothRoadAreNotRoughRoad(double spike, double noise, int? expectedLevel)
+    {
+        RoadLearningSession session = new("pothole-profile");
+        RoadLearningQuestion? question = null;
+        for (int tick = 0; tick <= 640; tick++)
+        {
+            double seconds = tick / 20d;
+            DateTimeOffset time = s_start.AddSeconds(seconds);
+            bool pothole = seconds % 10 is >= 4 and < 4.15;
+            session.Observe(new(time, time, tick, 0, "vehicle", 1, LearningSource.Vehicle, Speed: 10));
+            session.Observe(new(time, time, tick, 0, "accelerometer", 1, LearningSource.Internal,
+                AccelerationMagnitude: 1 + noise * Math.Sin(2 * Math.PI * 7 * seconds) * (tick % 2 == 0 ? 1 : -1)
+                    + (pothole ? spike : 0)));
+            if (tick >= 600 && tick % 10 == 0)
+            {
+                question ??= session.TryQuestion(time, null);
+            }
+        }
+
+        if (expectedLevel is null)
+        {
+            Assert.Null(question);
+        }
+        else
+        {
+            Assert.NotNull(question);
+            Assert.Equal(RoadCondition.RoughRoad, question.Condition);
+            Assert.Equal(expectedLevel, question.Level);
+        }
     }
 
     [Theory]

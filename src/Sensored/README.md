@@ -160,12 +160,12 @@ expires during a drive, the quiz can estimate lateral acceleration from GPS
 course rate and speed, and grade from damped GPS altitude versus travelled
 distance. These are quiz-only fallbacks; they do not alter fusion or calibration.
 
-The cold-start interpreter (`road-rules-v1`) covers the whole catalogue with
+The cold-start interpreter (`road-rules-v2`) covers the whole catalogue with
 explainable motion rules over the 30-second window:
 
 | Condition(s) | Evidence used | Level |
 |---|---|---|
-| Rough / wavy road | IMU magnitude variability; 1 s means separate waves | vibration |
+| Rough / wavy road | last 10 s of IMU magnitude split into fast residual (within 0.25 s) and 0.3–2 Hz heave (0.25 s means minus 3 s trend); each must persist in ~70% of the window (30th percentile), so isolated potholes on a smooth road do not count. Wavy when heave > 0.03 g and ≥ roughness; rough when roughness > 0.05 g | above threshold: 0.04 g (rough) / 0.03 g (wavy) per level |
 | Acceleration / braking | source-time speed slope (vehicle, else GPS) | m/s² |
 | Emergency braking | speed drop > 5.5 m/s² in the last 4 s | none |
 | Level→uphill/downhill, downhill↔uphill | supported pitch or damped GPS altitude grade | grade (level→hill only) |
