@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <SelfContained>true</SelfContained>
+    <UseAppHost>true</UseAppHost>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <DebugType>portable</DebugType>
+    <Version>$(__APP__PackageVersion)</Version>
+    <AssemblyVersion>$(__APP__PackageVersion)</AssemblyVersion>
+    <FileVersion>$(__APP__PackageVersion)</FileVersion>
+    <Product>__APP__</Product>
+  </PropertyGroup>
+</Project>
