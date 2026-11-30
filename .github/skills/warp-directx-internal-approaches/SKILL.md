@@ -1,10 +1,28 @@
 ---
 name: warp-directx-internal-approaches
-description: Use this skill when designing or implementing a WARP WinForms control or application that must choose among GDI+-compatible Direct2D rendering, shared or dedicated render threads, DirectComposition visuals, static retained scenes, game-like loops, media/camera surfaces, or complex interactive controls such as a modern list or popup. It explains WARP's architectural intent, public building blocks, threading contracts, capability boundaries, and the trade-offs to preserve when source code is unavailable.
-metadata: Requires the WarpToolkit.WinForms.DirectX package and a Windows target.
+description: >-
+  Architectural reasoning for WARP DirectX/Direct2D/DirectComposition: choose among
+  GDI+-compatible Direct2D rendering, shared or dedicated render threads, DComp
+  visuals, static retained scenes, game-like loops, media surfaces and complex
+  hwnd-less controls (modern list, popup). Explains intent, public building blocks,
+  threading contracts and capability boundaries when source is unavailable.
+metadata:
+  source: "WARP src\\WarpToolkit.WinForms.DirectX (public surface only)"
+  versions: "../warp-api-decision-guide/references/versions.md"
 ---
 
 # WARP DirectX, Direct2D, and DirectComposition: Internal Approaches
+
+## Designer boundary
+
+- `D2DControl`/`D2DPanel` subclasses that only render are **render controls**: a
+  single-file class with `Render +=` in the ctor is acceptable (no Designer pair required).
+- `D2DForm` and any Form/UserControl that *hosts* render controls stay Designer pairs:
+  `partial`, `.Designer.*`, parameterless ctor, serializable properties set in
+  `InitializeComponent`, no GPU/device/thread kickoff on the design path
+  (see `warp-directx-getting-started`, `warp-directx-dcomp-exclusive-tlw`).
+- Render mode, render-thread and visual setup happen in `OnHandleCreated`/`OnLoad`,
+  guarded for `DesignMode`.
 
 Use this skill to reason about the architecture before writing rendering code. It is
 especially important when only the public NuGet package and generated API reference
@@ -174,195 +192,13 @@ Do not create one DComp visual for every trivial row, glyph, or cell. Every reta
 visual has presentation resources. For dense controls, render many logical items into
 one host surface and reserve retained visuals for coarse independently moving layers.
 
-## Static scene that must not be wiped away
 
-For a static panel background, use `D2DPanel.RenderBackground`. The panel redraws it
-only when dirty, and DirectComposition keeps presenting the last result:
+## Static scenes, animated loops, complex controls
 
-```csharp
-internal sealed class StaticScenePanel : D2DPanel
-{
-    private Color _accent = Color.CornflowerBlue;
+Worked samples moved to references:
 
-    public StaticScenePanel()
-    {
-        RenderMode = RenderMode.D2DWinFormsClassic;
-        PreserveLastFrame = true;
-        RenderBackground += DrawStaticScene;
-    }
-
-    public Color Accent
-    {
-        get => _accent;
-        set
-        {
-            if (_accent == value)
-            {
-                return;
-            }
-
-            _accent = value;
-            InvalidateBackground();
-        }
-    }
-
-    private void DrawStaticScene(object? sender, D2DRenderEventArgs e)
-    {
-        e.Graphics.FillRectangle(BackColor, ClientRectangle);
-        e.Graphics.FillEllipse(_accent, new RectangleF(24, 24, 96, 96));
-    }
-}
-```
-
-Use `InvalidateBackground()` only when the static content changes. Keep dynamic
-foreground content in a child D2D control or separate retained visual. Redrawing a
-foreground into the panel's immediate swap chain every frame requires repainting the
-whole frame because flip-discard back-buffer contents are not a general scene store.
-
-For a static layer that must remain while other layers animate, create a
-`D2DVisual`, draw its content in `PaintContent`, and invalidate that content only
-when its appearance changes:
-
-```csharp
-D2DVisual background = Visuals.AddNew(ClientRectangle);
-background.PaintContent += (_, e) =>
-{
-    e.Graphics.FillRectangle(Color.FromArgb(24, 24, 28),
-        new RectangleF(PointF.Empty, e.ContentSize));
-};
-```
-
-`PaintContent` is raised on the correct render thread and is the portable path for all
-render modes. The framework re-requests it after creation, resize, mode changes, and
-device loss. Call `background.InvalidateContent()` when the data it draws changes.
-
-## Game-like or continuously animated loop
-
-Use a background render mode and draw a complete frame from an immutable snapshot:
-
-```csharp
-internal sealed class GameSurface : D2DControl
-{
-    private SceneSnapshot _scene = SceneSnapshot.Empty;
-
-    public GameSurface()
-    {
-        RenderMode = RenderMode.D2DSharedRenderThread;
-        RenderBackgroundFramesOnDemand = false;
-        PreserveLastFrame = false;
-        VSyncEnabled = true;
-        Render += DrawFrame;
-    }
-
-    public void Publish(SceneSnapshot scene)
-        => Volatile.Write(ref _scene, scene);
-
-    private void DrawFrame(object? sender, D2DRenderEventArgs e)
-    {
-        SceneSnapshot scene = Volatile.Read(ref _scene);
-        e.Graphics.Clear(Color.Black);
-        scene.Draw(e.Graphics, e.FrameDelta);
-    }
-}
-```
-
-Use `e.FrameDelta` or `D2DSharedRenderClock.Frame` for time-based simulation. The
-shared clock event runs once before its hosts render, which is useful when several
-surfaces must observe one consistent simulation step.
-
-Choose loop settings deliberately:
-
-- `PreserveLastFrame = false`: every tick begins from `BackColor`; appropriate for a
-  full-frame game renderer.
-- `PreserveLastFrame = true`: a frame with no drawing leaves the prior presentation
-  visible.
-- `RenderBackgroundFramesOnDemand = true`: background loops sleep until invalidated;
-  ideal for snapshot-driven controls, not continuous games.
-- `VSyncEnabled = true`: present at vblank.
-- `VSyncEnabled = false` plus `TargetFrameRate`: timer-paced rendering.
-
-For retained animation, update `D2DVisual.Bounds`, `Visible`, or `Transform`, then
-batch with one `CommitVisualsAsync` per logical frame. Do not redraw content merely to
-move or rotate it.
-
-## Example 1: Approach to implement Camera/Playback controls: reuse the host, supply the media pipeline
-
-You could implement camera preview or media playback without rebuilding the WinForms,
-Direct2D, swap-chain, DComp, render-loop, resize, and device-loss infrastructure.
-Derive from `D2DControl` and render decoded frames through `ID2DGraphics.DrawImage`.
-
-The DirectX package does **not** currently provide a public camera-capture service,
-media decoder, transport clock, audio pipeline, or ready-made camera/video control.
-Those remain application or media-package responsibilities.
-
-Recommended boundary:
-
-1. Capture/decode frames outside the render callback.
-2. Publish an immutable/latest-frame snapshot; drop obsolete frames rather than
-   queueing unbounded latency.
-3. Request a frame (`Invalidate` in classic mode, or use a background on-demand loop).
-4. Draw only from the render callback.
-5. Dispose frame/image resources deterministically.
-
-`DrawImage(Image, ...)` is the zero-friction path but converts the GDI+ image for the
-draw. For repeated frames, `e.Graphics.FromImage(image)` creates a reusable
-`ID2DImage`, and `ID2DImage.BitmapBytes` plus `ApplyBitmapBytes()` can update pixel
-data. These objects are tied to the active D2D resource domain: create, update, draw,
-and dispose them on the owning render thread, and be prepared to recreate them after
-a render-mode change or device loss. If the decoder produces native DXGI textures and
-zero-copy interop is required, do not invent access to WARP internals; verify that the
-installed public package exposes an interop API. Otherwise record that as a required
-extension point.
-
-## Example 2: Complex controls: ModernListView
-
-There is no public `ModernListView` in this package. If you're tasks result into building
-one. then do so from the existing control and element infrastructure rather than treating 
-every item as a child HWND.
-
-Recommended shape:
-
-- derive the public control from `D2DControl`;
-- assign a custom `D2DElementContainer` or `DocumentControlVisual` to `RootElement`;
-- use `D2DVScrollbar` / `D2DHScrollbar` as composed hwnd-less elements;
-- virtualize rows and columns: materialize and draw only the viewport plus a small
-  overscan range;
-- use `D2DElement` hit testing and input events for row/header interactions;
-- keep selection, focus, keyboard navigation, edit state, and data binding in the
-  control/model layer;
-- publish an immutable render snapshot before using a background render mode;
-- prefer `D2DSharedRenderThread` with
-  `RenderBackgroundFramesOnDemand = true` for a large snapshot-driven list;
-- use a retained `D2DVisual` only for coarse layers that move independently, such as
-  a drag image or animated overlay—not for every cell;
-- implement UI Automation/accessibility, DPI scaling, theming, keyboard conventions,
-  and Designer behavior explicitly. Hwnd-less elements do not automatically become
-  full WinForms accessible child controls.
-
-`DocumentControlVisual` already supplies virtual surface extents, viewport transforms,
-zoom, scroll offsets, and composed scrollbars. Reuse it when that document model fits;
-do not copy its scrolling mechanics.
-
-## Complex controls: PopupForm or PopupWindow
-
-There is no public `D2DPopup`/`PopupWindow` abstraction in the package today. Choose
-one of these supported compositions:
-
-| Requirement | Approach |
-|---|---|
-| D2D popup with its own HWND | Owned, borderless `D2DForm` |
-| Popup containing ordinary WinForms controls | Normal owned `Form` containing a `D2DPanel`/`D2DControl` where acceleration is needed |
-| Overlay constrained to an existing D2D host | `D2DVisual` or `D2DElement` layer |
-| All-DComp kiosk/fullscreen top-level | `D2DForm` with `UseDirectCompositionExclusiveRendering = true` |
-
-Do not turn on DComp-exclusive form rendering when the popup contains classic child
-HWNDs. They require a top-level redirection surface.
-
-A production popup abstraction still owns concerns that rendering does not solve:
-owner/activation behavior, focus restoration, keyboard dismissal, outside-click
-dismissal, modality, monitor working-area placement, per-monitor DPI, shadows and
-corners, topmost semantics, accessibility, and deterministic disposal. Keep these in
-the window/control layer; keep drawing in the D2D render layer.
+- [Static scene / game loop / loop settings](references/scenes-and-loops.md)
+- [Media surfaces, ModernListView, PopupForm/PopupWindow](references/complex-controls.md)
 
 ## Threading and resource rules
 
@@ -409,3 +245,10 @@ When WARP source code is unavailable:
   explicit snapshots; never hide them behind unsafe cross-thread reads.
 - Preserve the boundary: WinForms owns window semantics and input, Direct2D draws,
   DXGI presents, and DirectComposition composes.
+
+## Final checks
+
+1. Render controls are the only non-Designer classes; every `D2DForm`/host Form is a Designer pair.
+2. Render mode chosen by the selection rule; dedicated threads are few and have a shared fallback.
+3. No reflection into internals; gaps recorded as public extension requests.
+4. Versions come from the project / `versions.md`.

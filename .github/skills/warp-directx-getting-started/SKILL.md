@@ -1,6 +1,5 @@
 ---
 name: warp-directx-getting-started
-
 description: Use this skill get first-steps for how to use Direct2D and DirectWrite via the WARP-Toolkit Direct2D/DirectWrite libraries, when tasks contexts require to improve render speed (drastically!), need to visualize complex scenarios, use Visuals (sprites) for animation, or need to modernize WinForms custom controls for speedy, animated content rendering. These are fundamentals — package, namespaces, the D2DControl/D2DPanel/D2DForm base types, the ID2DGraphics drawing surface, and the RenderMode backends — which shows the minimal code to reliably render shapes and text, and provides a decision table that routes deeper questions to the DComp-exclusive top-level-window skill and the Visuals skill.
 metadata:
   source: "WARP src\\WarpToolkit.WinForms.DirectX"
@@ -25,8 +24,6 @@ flip-model DXGI swap chain composited through DirectComposition.
 
 Targets: the project's `net*-windows10.0.22000.0` TFM; package version per
 [versions.md](../warp-api-decision-guide/references/versions.md).
-
-Reference: `src/docs/reference/WarpToolkit.WinForms.DirectX.md`.
 
 ## Namespaces
 
@@ -91,8 +88,6 @@ internal sealed class MyCanvas : D2DPanel
 }
 ```
 
-Drop `MyCanvas` on a form like any panel. With the default render mode it paints
-on demand; call `Invalidate()` to request a repaint.
 Drop `MyCanvas` on a form like any panel (the host Form stays a Designer pair).
 `MyCanvas` itself is a render control — a single-file class is fine here. With
 the default render mode it paints on demand; call `Invalidate()` to request a repaint.
@@ -117,7 +112,6 @@ internal sealed partial class GameForm : D2DForm
     public GameForm()
     {
         InitializeComponent();
-        Render += OnFrameRender;
     }
 
     private void OnFrameRender(object? sender, D2DRenderEventArgs e)
@@ -170,7 +164,7 @@ Frame-loop knobs (on every host):
 | Draw shapes/text in a panel, pick a render mode, basic invalidate-driven UI | **this skill** |
 | Build a **fullscreen / kiosk / game-loop** app whose whole window is Direct2D, with no GDI redirection surface | **`warp-directx-dcomp-exclusive-tlw`** |
 | Run a **render/animation loop** with retained **Visuals** for flicker-free, composited scenes | **`warp-directx-using-visuals`** |
-| Add normal modern WinForms controls around the surface | `warp-winforms-controls` |
+| Add normal modern WinForms controls around the surface | `warp-messaging`, `warp-fluent-tab-control`, `warp-input-controls` (router: `warp-winforms-controls`) |
 | Decide which WARP package a non-rendering task needs | `warp-api-decision-guide` |
 
 ## Anti-patterns
