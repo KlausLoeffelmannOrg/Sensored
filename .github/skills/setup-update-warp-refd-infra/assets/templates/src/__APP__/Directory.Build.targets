@@ -9,6 +9,6 @@
   <Target Name="WarnWarpSourceNotInitialized"
           BeforeTargets="PrepareForBuild"
           Condition="'$(WarpRootFromDefaults)' == 'true' and '$(MSBuildProjectName)' == '__APP__' and !Exists('$(WarpRefsRoot)src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj')">
-    <Warning Text="The repository-dedicated WARP clone $(WarpRefsRoot) is missing, so this build uses $(WarpReferenceMode) mode. Run src\__APP__\Initialize-WarpSource.cmd once to create it." />
+    <Warning Text="The repository-dedicated WARP clone $(WarpRefsRoot) is missing, so this build uses $(WarpReferenceMode) mode. Run Initialize-WarpSource.cmd once from the repository root to create it." />
   </Target>
 </Project>

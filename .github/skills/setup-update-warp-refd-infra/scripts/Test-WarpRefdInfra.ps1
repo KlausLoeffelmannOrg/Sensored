@@ -190,14 +190,14 @@ if (-not $propsStart) { $propsStart = $root }
 }
 
 # 5. Initialize-WarpSource
-$initCmd = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'Initialize-WarpSource.cmd' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(bin|obj|artifacts)\\' })
-$initPs1 = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'Initialize-WarpSource.ps1' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(bin|obj|artifacts)\\' })
-if ($initCmd.Count -eq 0 -or $initPs1.Count -eq 0) {
-    Add-Finding FAIL 'init' 'Initialize-WarpSource.cmd and Initialize-WarpSource.ps1 must both exist.'
+$initCmd = Join-Path $root 'Initialize-WarpSource.cmd'
+$initPs1 = Join-Path $root 'Initialize-WarpSource.ps1'
+if (-not (Test-Path -LiteralPath $initCmd -PathType Leaf) -or -not (Test-Path -LiteralPath $initPs1 -PathType Leaf)) {
+    Add-Finding FAIL 'init' 'Initialize-WarpSource.cmd and Initialize-WarpSource.ps1 must both exist beside build.cmd in the repository root.'
 }
 else {
-    Add-Finding PASS 'init' "Initialize-WarpSource.cmd/.ps1 found ($($initCmd[0].FullName.Substring($root.Length + 1)))."
-    $initText = Get-Content -LiteralPath $initPs1[0].FullName -Raw
+    Add-Finding PASS 'init' 'Initialize-WarpSource.cmd/.ps1 found beside build.cmd in the repository root.'
+    $initText = Get-Content -LiteralPath $initPs1 -Raw
     if ($initText -notmatch 'dotnetup') { Add-Finding WARN 'init' 'Initialize-WarpSource.ps1 does not bootstrap SDKs through dotnetup.' }
     if ($initText -notmatch 'build\.settings\.psd1') { Add-Finding WARN 'init' 'Initialize-WarpSource.ps1 does not read eng\build.settings.psd1 (old, repo-specific version).' }
 }

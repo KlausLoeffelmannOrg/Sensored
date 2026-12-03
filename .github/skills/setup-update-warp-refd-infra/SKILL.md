@@ -11,7 +11,7 @@ description: >-
   repo, migrating a repo that references ..\WARP sources directly, updating the
   scripts to the current template, or checking a repo against the standard.
 metadata:
-  reference-implementation: "KlausLoeffelmannOrg/WarpEditor (eng\\build.settings.psd1, build.ps1, src\\WarpEditor\\Initialize-WarpSource.ps1, src\\WarpEditor\\Packaging)"
+  reference-implementation: "KlausLoeffelmannOrg/WarpEditor (eng\\build.settings.psd1, build.ps1, Packaging)"
   validator: "scripts/Test-WarpRefdInfra.ps1"
 ---
 
@@ -43,12 +43,12 @@ Target layout (`D:\git` = any parent folder):
 ```
 D:\git\<Repo>\
   build.cmd, build.ps1                 generic build driver (templates\build.*)
+  Initialize-WarpSource.cmd/.ps1       dotnetup + SDKs + dedicated clone
   nuget.config                         package sources (+ WarpToolkit.* source mapping)
   eng\build.settings.psd1              the ONLY repo-specific input of both scripts
   src\<App>\
     Directory.Build.props/.targets     mode selection, WarpRoot, per-mode bin/obj
     <App>.Dev.slnx / <App>.slnx        solution pair
-    Initialize-WarpSource.cmd/.ps1     dotnetup + SDKs + dedicated clone
     <AppProject>\<App>.csproj          @(WarpSourceProject) / PackageReference switch
     Packaging\                         MSIX pipeline (Build-Package.ps1, manifest template, config)
 D:\git\git-refs\<Repo>\WARP\           dedicated WARP clone
@@ -81,7 +81,7 @@ scripts need the token replacement plus the review in
 3. Fill `<App>.Dev.slnx` `/WARP/` folder with the **transitive** WARP project
    closure (all projects the referenced WARP projects reference), paths via
    `..\..\..\git-refs\<Repo>\WARP\src\...`. `<App>.slnx` lists no WARP projects.
-4. Run `src\<App>\Initialize-WarpSource.cmd`, then `build.cmd`, `build.cmd -test`,
+4. Run `Initialize-WarpSource.cmd` from the repository root, then `build.cmd`, `build.cmd -test`,
    `build.cmd -packages`, `build.cmd -msixValidate`.
 5. Run the validator (below) until it reports 0 failures.
 
@@ -167,7 +167,7 @@ by name; `.Dev.slnx` WARP projects all inside `git-refs\<Repo>\WARP` and present
 `UsePackageDependency`, `WarpToolkitVersion`, URL/branch, per-mode output; WARN
 when mode ignores the solution name or the version is pinned); csproj WARP
 references only via `$(WarpRoot)` and conditioned `PackageReference`s;
-`Initialize-WarpSource.cmd/.ps1` (WARN without dotnetup/settings support);
+`Initialize-WarpSource.cmd/.ps1` alongside the root build scripts (WARN without dotnetup/settings support);
 `build.cmd/.ps1` options; `nuget.config`; MSIX script + manifest template
 (WARN on `REPLACE_WITH` identities and unapproved release reviews; FAIL when the
 package script falls back to `..\WARP`; WARN when it hard-codes the WARP project

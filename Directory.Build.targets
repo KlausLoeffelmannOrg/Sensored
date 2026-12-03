@@ -7,7 +7,14 @@
   <Target Name="ValidateWarpReferenceMode" BeforeTargets="CollectPackageReferences;PrepareForBuild">
     <Error Condition="'$(UsePackageDependency)' != 'true' And '$(UsePackageDependency)' != 'false'"
            Text="UsePackageDependency must be true or false." />
-    <Error Condition="'$(UsePackageDependency)' == 'false' And !Exists('$(WarpRoot)src\WarpToolkit.Sensors\WarpToolkit.Sensors.csproj')"
-           Text="Project mode requires a WARP checkout at $(WarpRoot). Set WarpRoot or open Sensored.slnx for NuGet mode." />
+    <Error Condition="'$(UsePackageDependency)' == 'false' And '@(WarpSourceProject)' != '' And !Exists('%(WarpSourceProject.Identity)')"
+           Text="Source mode requires %(WarpSourceProject.Identity). Run Initialize-WarpSource.cmd, set WarpRoot, or use package mode." />
   </Target>
+  <Target Name="WarnWarpSourceNotInitialized"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(WarpRootFromDefaults)' == 'true' And '$(UsePackageDependency)' == 'true' And '$(MSBuildProjectName)' == 'Sensored' And !Exists('$(WarpRefsRoot)src\WarpToolkit.Sensors\WarpToolkit.Sensors.csproj')">
+    <Warning Text="The dedicated WARP clone $(WarpRefsRoot) is missing. Run Initialize-WarpSource.cmd to enable source mode." />
+  </Target>
+  <Import Project="$(SensoredRoot)src\Sensored\Packaging\Publish.props"
+          Condition="'$(SensoredPackaging)' == 'true' And '$(MSBuildProjectName)' == 'Sensored' And Exists('$(SensoredRoot)src\Sensored\Packaging\Publish.props')" />
 </Project>

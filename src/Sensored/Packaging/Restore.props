@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <!-- RID-specific restores must not rewrite lockfiles in the sibling WARP checkout. -->
+    <NuGetLockFilePath>$(MSBuildProjectDirectory)\obj\SensoredPackaging\packages.lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <Target Name="SeedSensoredPackagingLock" BeforeTargets="CollectPackageReferences"
+          Condition="Exists('$(MSBuildProjectDirectory)\packages.lock.json') and !Exists('$(NuGetLockFilePath)')">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(NuGetLockFilePath)'))" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\packages.lock.json" DestinationFiles="$(NuGetLockFilePath)" />
+  </Target>
+</Project>

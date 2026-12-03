@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <SelfContained>true</SelfContained>
+    <UseAppHost>true</UseAppHost>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <DebugType>portable</DebugType>
+    <Version>$(SensoredPackageVersion)</Version>
+    <AssemblyVersion>$(SensoredPackageVersion)</AssemblyVersion>
+    <FileVersion>$(SensoredPackageVersion)</FileVersion>
+    <Product>Sensored</Product>
+    <ApplicationIcon>$(MSBuildThisFileDirectory)Assets\Sensored.ico</ApplicationIcon>
+  </PropertyGroup>
+</Project>
