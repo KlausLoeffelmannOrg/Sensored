@@ -16,7 +16,7 @@ starting: csproj/slnx containing `WarpToolkit` project paths or `WarpRoot`.
 ## 1. Settings and init script
 
 - `eng\build.settings.psd1` from the template; real slnx/csproj/test paths.
-- Copy `Initialize-WarpSource.cmd/.ps1` next to the solutions (`src\<App>\`).
+- Copy `Initialize-WarpSource.cmd/.ps1` to the repository root beside `build.cmd/.ps1`.
 - Update `Directory.Build.props` first (step 2) — the init script evaluates it.
 - Run `Initialize-WarpSource.cmd`; confirm `..\git-refs\<Repo>\WARP` is a real
   clone (`.git` is a folder) on the expected branch.

@@ -19,27 +19,31 @@
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors.Abstractions\WarpToolkit.Sensors.Abstractions.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors.Fusion\WarpToolkit.Sensors.Fusion.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors.Presentation\WarpToolkit.Sensors.Presentation.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors\WarpToolkit.Sensors.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Windows.Bluetooth\WarpToolkit.Windows.Bluetooth.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Windows.Sensors\WarpToolkit.Windows.Sensors.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms.DirectX\WarpToolkit.WinForms.DirectX.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms.Sensors.DirectX\WarpToolkit.WinForms.Sensors.DirectX.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(UsePackageDependency)' == 'false'">
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Sensors.Abstractions\WarpToolkit.Sensors.Abstractions.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Sensors.Fusion\WarpToolkit.Sensors.Fusion.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Sensors.Presentation\WarpToolkit.Sensors.Presentation.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Sensors\WarpToolkit.Sensors.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Windows.Bluetooth\WarpToolkit.Windows.Bluetooth.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Windows.Sensors\WarpToolkit.Windows.Sensors.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.WinForms.DirectX\WarpToolkit.WinForms.DirectX.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.WinForms.Sensors.DirectX\WarpToolkit.WinForms.Sensors.DirectX.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj" />
+    <ProjectReference Include="@(WarpSourceProject)" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(UsePackageDependency)' == 'true'">
-    <PackageReference Include="WarpToolkit.Sensors.Abstractions" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.Sensors.Fusion" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.Sensors.Presentation" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.Sensors" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.Windows.Bluetooth" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.Windows.Sensors" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.WinForms.DirectX" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.WinForms.Sensors.DirectX" Version="$(WarpPackageVersion)" />
-    <PackageReference Include="WarpToolkit.WinForms" Version="$(WarpPackageVersion)" />
+    <PackageReference Include="WarpToolkit.Sensors.Abstractions" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Sensors.Fusion" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Sensors.Presentation" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Sensors" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Windows.Bluetooth" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Windows.Sensors" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.WinForms.DirectX" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.WinForms.Sensors.DirectX" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.WinForms" Version="$(WarpToolkitVersion)" />
   </ItemGroup>
 </Project>

@@ -8,10 +8,13 @@
   <ItemGroup>
     <InternalsVisibleTo Include="FusionGauges.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Windows.Bluetooth\WarpToolkit.Windows.Bluetooth.csproj" />
+  </ItemGroup>
   <ItemGroup Condition="'$(UsePackageDependency)' == 'false'">
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Windows.Bluetooth\WarpToolkit.Windows.Bluetooth.csproj" />
+    <ProjectReference Include="@(WarpSourceProject)" />
   </ItemGroup>
   <ItemGroup Condition="'$(UsePackageDependency)' == 'true'">
-    <PackageReference Include="WarpToolkit.Windows.Bluetooth" Version="$(WarpPackageVersion)" />
+    <PackageReference Include="WarpToolkit.Windows.Bluetooth" Version="$(WarpToolkitVersion)" />
   </ItemGroup>
 </Project>

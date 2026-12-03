@@ -1,0 +1,30 @@
+{
+  "PackageVersion": "1.0.0.0",
+  "DisplayName": "Sensored",
+  "Description": "Driving dashboard with vehicle fusion, GPS maps, recording and replay.",
+  "MinimumWindowsVersion": "10.0.22000.0",
+  "MaxVersionTested": "10.0.26100.0",
+  "Language": "en-US",
+  "WindowsSdkVersion": "10.0.26100.0",
+  "ProductionSdkVersion": "",
+  "ProductionRuntimeVersion": "",
+  "ExpectedWarpRevision": "",
+  "AdditionalNoticesDirectory": "",
+  "BrandingApproved": false,
+  "RedistributionReviewed": false,
+  "Store": {
+    "IdentityName": "REPLACE_WITH_STORE_PACKAGE_NAME",
+    "Publisher": "CN=REPLACE_WITH_STORE_PUBLISHER",
+    "PublisherDisplayName": "REPLACE_WITH_PUBLISHER_DISPLAY_NAME"
+  },
+  "Download": {
+    "IdentityName": "REPLACE_WITH_DOWNLOAD_PACKAGE_NAME",
+    "Publisher": "CN=REPLACE_WITH_DOWNLOAD_CERTIFICATE_SUBJECT",
+    "PublisherDisplayName": "REPLACE_WITH_PUBLISHER_DISPLAY_NAME"
+  },
+  "Development": {
+    "IdentityName": "KlausLoeffelmannOrg.Sensored",
+    "Publisher": "CN=WARP Development",
+    "PublisherDisplayName": "KlausLoeffelmannOrg"
+  }
+}

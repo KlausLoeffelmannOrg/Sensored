@@ -13,7 +13,7 @@ There is no MSI/EXE bootstrapper, hosted update feed, or CI workflow.
   The repository-dedicated clone `..\git-refs\__REPO__\WARP` (branch
   `WarpSourceBranch`) takes precedence over a sibling `WARP` checkout,
   matching `Directory.Build.props`. On a new machine, create it once with
-  `src\__APP__\Initialize-WarpSource.cmd` (cmd.exe or PowerShell). It first
+  `Initialize-WarpSource.cmd` from the repository root (cmd.exe or PowerShell). It first
   installs `dotnetup` when missing and makes sure the latest released .NET 10
   and .NET 11 SDKs are present, installing missing ones with `dotnetup`
   (`-SkipDotNetSetup` skips this). The script reads the location,

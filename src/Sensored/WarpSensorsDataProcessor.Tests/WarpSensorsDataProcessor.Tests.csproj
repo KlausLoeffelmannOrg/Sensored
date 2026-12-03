@@ -22,8 +22,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WarpSensorsDataProcessor\WarpSensorsDataProcessor.csproj" />
-    <ProjectReference Include="$(WarpRoot)src\WarpToolkit.Sensors.Fusion\WarpToolkit.Sensors.Fusion.csproj" Condition="'$(UsePackageDependency)' == 'false'" />
-    <PackageReference Include="WarpToolkit.Sensors.Fusion" Version="$(WarpPackageVersion)" Condition="'$(UsePackageDependency)' == 'true'" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors.Fusion\WarpToolkit.Sensors.Fusion.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UsePackageDependency)' == 'false'">
+    <ProjectReference Include="@(WarpSourceProject)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UsePackageDependency)' == 'true'">
+    <PackageReference Include="WarpToolkit.Sensors.Fusion" Version="$(WarpToolkitVersion)" />
   </ItemGroup>
 
 </Project>

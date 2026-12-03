@@ -228,7 +228,7 @@ if (-not $SkipDotNetSetup) {
 }
 
 $project = Join-Path $repoRoot $settings.AppProject
-$json = dotnet msbuild $project -nologo -nodeReuse:false `
+$json = dotnet msbuild $project -nologo -nodeReuse:false -tl:on `
     "-getProperty:$refsRootProperty" `
     -getProperty:WarpSourceRepositoryUrl `
     -getProperty:WarpSourceBranch
@@ -262,7 +262,12 @@ function Switch-CloneBranch([string]$Repository, [string]$Branch) {
     }
 }
 
-if (Test-Path -LiteralPath (Join-Path $target '.git')) {
+$gitMarker = Join-Path $target '.git'
+if (Test-Path -LiteralPath $gitMarker -PathType Leaf) {
+    throw "$target is a Git worktree, not an independent clone. Choose a separate destination."
+}
+
+if (Test-Path -LiteralPath $gitMarker -PathType Container) {
     Write-Host "WARP clone already exists at $target; fetching remotes."
     Invoke-Git -C $target fetch --all --prune
 
@@ -303,40 +308,39 @@ try {
     if ($seeded) {
         $SeedRepository = [IO.Path]::GetFullPath($SeedRepository)
         Write-Host "Seeding $target from $SeedRepository (hardlinked objects)."
-        Invoke-Git clone --no-checkout --origin local $SeedRepository $target
+        Invoke-Git clone --origin local $SeedRepository $target
         Invoke-Git -C $target remote add origin $url
     }
     else {
         Write-Host "Cloning $url into $target."
-        Invoke-Git clone --no-checkout $url $target
+        Invoke-Git clone $url $target
     }
 
     Invoke-Git -C $target fetch origin --prune
 
+    $current = (git -C $target branch --show-current) -join ''
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not determine the checked-out branch in $target."
+    }
+
+    if ($current -ne $branch) {
+        Switch-CloneBranch $target $branch
+    }
+
     if (Test-GitRef $target "refs/remotes/origin/$branch") {
-        $start = "origin/$branch"
+        Invoke-Git -C $target merge --ff-only "origin/$branch"
+        Invoke-Git -C $target branch --quiet "--set-upstream-to=origin/$branch"
     }
     elseif ($seeded -and (Test-GitRef $target "refs/remotes/local/$branch")) {
-        Write-Warning "$branch is not published to origin yet; using the copy from $SeedRepository."
-        $start = "local/$branch"
+        Write-Warning "$branch is not published to origin yet; tracking the copy from the seed repository."
+        Invoke-Git -C $target branch --quiet "--set-upstream-to=local/$branch"
     }
     else {
         throw "Branch $branch was not found on $url$(if ($seeded) { " or in $SeedRepository" }). Push it, or set WarpSourceBranch in Directory.Build.props."
     }
-
-    # The clone has no index or working tree yet, so point HEAD at the branch and populate both
-    # from the start commit instead of switching, which would treat every file as deleted.
-    Invoke-Git -C $target symbolic-ref HEAD "refs/heads/$branch"
-    Invoke-Git -C $target reset --hard --quiet $start
-    Invoke-Git -C $target branch --quiet "--set-upstream-to=$start"
 }
 catch {
-    # A partial clone would otherwise be mistaken for a finished one on the next run.
-    if (Test-Path -LiteralPath $target) {
-        Remove-Item -LiteralPath $target -Recurse -Force
-    }
-
-    throw
+    throw "WARP initialization failed: $($_.Exception.Message) Inspect the partial clone at $target before retrying."
 }
 
 Write-Host "WARP source is ready at $target ($branch)."

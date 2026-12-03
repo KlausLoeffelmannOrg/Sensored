@@ -1,22 +1,28 @@
 <Project>
   <PropertyGroup>
     <SensoredRoot>$(MSBuildThisFileDirectory)</SensoredRoot>
-    <WarpRoot Condition="'$(WarpRoot)' == ''">$([MSBuild]::NormalizeDirectory('$(SensoredRoot)', '..', 'WARP'))</WarpRoot>
+    <WarpSourceRepositoryUrl>https://github.com/KlausLoeffelmannOrg/WARP.git</WarpSourceRepositoryUrl>
+    <WarpSourceBranch>feature/bluedriver-obd-adapter</WarpSourceBranch>
+    <WarpRefsRoot>$([MSBuild]::NormalizeDirectory('$(SensoredRoot)', '..', 'git-refs', 'Sensored', 'WARP'))</WarpRefsRoot>
+    <WarpRootFromDefaults Condition="'$(WarpRoot)' == '' And '$(UsePackageDependency)' != 'true'">true</WarpRootFromDefaults>
+    <WarpRoot Condition="'$(WarpRoot)' == ''">$(WarpRefsRoot)</WarpRoot>
     <WarpRoot>$([MSBuild]::NormalizeDirectory('$(WarpRoot)'))</WarpRoot>
-    <UsePackageDependency Condition="'$(UsePackageDependency)' == '' And '$(SolutionName)' == 'Sensored.Dev'">false</UsePackageDependency>
-    <UsePackageDependency Condition="'$(UsePackageDependency)' == ''">true</UsePackageDependency>
-    <WarpPackageVersion Condition="'$(WarpPackageVersion)' == ''">0.11.0-preview.ge4bd1a23</WarpPackageVersion>
-    <SensoredDependencyMode Condition="'$(UsePackageDependency)' == 'true'">package</SensoredDependencyMode>
-    <SensoredDependencyMode Condition="'$(UsePackageDependency)' == 'false'">project</SensoredDependencyMode>
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == '' And $([System.String]::Copy('$(SolutionName)').EndsWith('.Dev'))">false</UsePackageDependency>
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == '' And '$(SolutionName)' != '' And '$(SolutionName)' != '*Undefined*'">true</UsePackageDependency>
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == '' And !Exists('$(WarpRoot)src\WarpToolkit.Sensors\WarpToolkit.Sensors.csproj')">true</UsePackageDependency>
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == ''">false</UsePackageDependency>
+    <WarpToolkitVersion Condition="'$(WarpToolkitVersion)' == '' And '$(WarpPackageVersion)' != ''">$(WarpPackageVersion)</WarpToolkitVersion>
+    <WarpToolkitVersion Condition="'$(WarpToolkitVersion)' == ''">*-*</WarpToolkitVersion>
+    <WarpReferenceMode Condition="'$(UsePackageDependency)' == 'true'">packages</WarpReferenceMode>
+    <WarpReferenceMode Condition="'$(UsePackageDependency)' != 'true'">source</WarpReferenceMode>
     <WarpBuildArchitecture Condition="'$(WarpBuildArchitecture)' == '' And '$(RuntimeIdentifier)' == 'win-arm64'">arm64</WarpBuildArchitecture>
     <WarpBuildArchitecture Condition="'$(WarpBuildArchitecture)' == '' And '$(RuntimeIdentifier)' == 'win-x64'">x64</WarpBuildArchitecture>
     <WarpBuildArchitecture Condition="'$(WarpBuildArchitecture)' == '' And ('$(Platform)' == 'ARM64' Or '$(Platform)' == 'arm64')">arm64</WarpBuildArchitecture>
     <WarpBuildArchitecture Condition="'$(WarpBuildArchitecture)' == '' And '$(Platform)' == 'x64'">x64</WarpBuildArchitecture>
     <WarpBuildArchitecture Condition="'$(WarpBuildArchitecture)' == ''">$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</WarpBuildArchitecture>
     <WarpBuildArchitecture>$(WarpBuildArchitecture.ToLowerInvariant())</WarpBuildArchitecture>
-    <UseArtifactsOutput>true</UseArtifactsOutput>
-    <ArtifactsPath>$(SensoredRoot)artifacts</ArtifactsPath>
-    <ArtifactsProjectName>$(MSBuildProjectName)_$(SensoredDependencyMode)_$(WarpBuildArchitecture)</ArtifactsProjectName>
+    <BaseIntermediateOutputPath>$(SensoredRoot)artifacts\obj\$(WarpReferenceMode)\$(WarpBuildArchitecture)\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(SensoredRoot)artifacts\bin\$(WarpReferenceMode)\$(WarpBuildArchitecture)\$(MSBuildProjectName)\</BaseOutputPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);**\bin\**;**\obj\**</DefaultItemExcludes>
     <IsPackable>false</IsPackable>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>

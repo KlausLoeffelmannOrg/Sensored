@@ -30,7 +30,7 @@ function Read-BuildSettings {
 function ConvertTo-BuildOptions([string[]]$Arguments) {
     $options = @{
         Configuration = 'Debug'; Platform = ''; Solution = ''; Mode = ''
-        Clean = $false; Build = $false; Test = $false; RestoreOnly = $false
+        Clean = $false; Build = $false; Test = $false; RestoreOnly = $false; PurgeJsonLocks = $false
         Publish = $false; Msix = $false; Output = ''
         Channel = 'Development'; Version = ''; CertificateThumbprint = ''; MsixValidateOnly = $false; WarpVersion = ''
         NoBuild = $false; NoRestore = $false; Ci = $false; Help = $false
@@ -39,7 +39,7 @@ function ConvertTo-BuildOptions([string[]]$Arguments) {
     for ($i = 0; $i -lt $Arguments.Count; $i++) {
         $argument = $Arguments[$i].ToLowerInvariant()
         switch ($argument) {
-            { $_ -in '-configuration', '-c', '-platform', '-solution', '-output', '-o', '-channel', '-version', '-certificatethumbprint', '-warpversion' } {
+            { $_ -in '-configuration', '-c', '-platform', '-solution', '-mode', '-output', '-o', '-channel', '-version', '-certificatethumbprint', '-warpversion', '-warppackageversion' } {
                 if (++$i -ge $Arguments.Count -or $Arguments[$i].StartsWith('-')) {
                     throw "Missing value for $argument."
                 }
@@ -61,6 +61,13 @@ function ConvertTo-BuildOptions([string[]]$Arguments) {
                         $options.Platform = $value.ToLowerInvariant()
                     }
                     '-solution' { $options.Solution = $value }
+                    '-mode' {
+                        switch ($value.ToLowerInvariant()) {
+                            { $_ -in 'project', 'source' } { $options.Mode = 'source' }
+                            { $_ -in 'package', 'packages' } { $options.Mode = 'packages' }
+                            default { throw "Unsupported mode '$value'; use project or package." }
+                        }
+                    }
                     { $_ -in '-output', '-o' } { $options.Output = $value }
                     '-channel' {
                         if ($value -notin 'Development', 'Store', 'Download') {
@@ -71,12 +78,13 @@ function ConvertTo-BuildOptions([string[]]$Arguments) {
                     }
                     '-version' { $options.Version = $value }
                     '-certificatethumbprint' { $options.CertificateThumbprint = $value }
-                    '-warpversion' { $options.WarpVersion = $value }
+                    { $_ -in '-warpversion', '-warppackageversion' } { $options.WarpVersion = $value }
                 }
             }
             '-source' { $options.Mode = 'source' }
             '-packages' { $options.Mode = 'packages' }
             '-clean' { $options.Clean = $true }
+            '-purgejsonlocks' { $options.PurgeJsonLocks = $true }
             '-build' { $options.Build = $true }
             '-test' { $options.Test = $true }
             '-restore' { $options.RestoreOnly = $true }
@@ -93,6 +101,10 @@ function ConvertTo-BuildOptions([string[]]$Arguments) {
 
     if ($options.Help) {
         return $options
+    }
+
+    if ($options.PurgeJsonLocks -and -not $options.Clean) {
+        throw '-purgeJsonLocks requires -clean.'
     }
 
     if ($options.RestoreOnly -and ($options.Clean -or $options.Build -or $options.Test -or $options.Publish -or $options.Msix -or $options.NoBuild -or $options.NoRestore)) {
@@ -127,7 +139,8 @@ function Show-BuildHelp {
 App build (WARP via git-refs clone or NuGet; settings in eng\build.settings.psd1)
   build                              Restore/build Debug
   build -c r                         Release (-c d|debug|r|release)
-  build -clean [-build]              dotnet clean, then purge this repository's bin/obj
+  build -clean [-build]              Clean repository projects and purge their bin/obj
+  build -clean -purgeJsonLocks       Also remove packages.lock.json files under src
   build -test                        Build, then run the configured test projects
   build -restore                     Restore only
   build -publish [-c r] [-platform x64|arm64|all] [-output dir]
@@ -142,9 +155,11 @@ App build (WARP via git-refs clone or NuGet; settings in eng\build.settings.psd1
                                      (default: what Directory.Build.props selects)
   -warpVersion 0.9.x                 Pin WarpToolkit.* in package mode (required for
                                      Store/Download MSIX unless built in source mode)
+  -mode project|package              Compatibility alias for -source / -packages
+  -warpPackageVersion version        Compatibility alias for -warpVersion
   -solution path                     Build another solution/project
   -noRestore / -noBuild              Reuse restore assets / binaries (-noBuild: -test, -publish)
-  -ci                                Disable the terminal logger
+  -ci                                Enable continuous-integration build properties
 Create the WARP source clone first with Initialize-WarpSource.cmd.
 '@ | Write-Host
 }
@@ -166,7 +181,7 @@ function Resolve-RepositoryPath([string]$Path) {
 }
 
 function Get-ProjectProperties([string]$Project, [string[]]$Names, [string[]]$Properties = @()) {
-    $arguments = @('msbuild', $Project, '-nologo', '-nodeReuse:false', "-getProperty:$($Names -join ',')") + $Properties
+    $arguments = @('msbuild', $Project, '-nologo', '-nodeReuse:false', '-tl:on', "-getProperty:$($Names -join ',')") + $Properties
     $output = & dotnet @arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Could not evaluate $Project."
@@ -202,28 +217,68 @@ function Get-SolutionProjects([string]$Solution) {
     }
 }
 
-function Remove-RepositoryBuildOutputs([string[]]$Solutions) {
+function Assert-RepositoryPath([string]$Path) {
     $root = [IO.Path]::GetFullPath($script:RepoRoot).TrimEnd('\') + '\'
-    $projects = @($Solutions | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-SolutionProjects $_ } |
-        Where-Object { $_.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object -Unique)
-    $paths = @(foreach ($project in $projects) {
+    $full = [IO.Path]::GetFullPath($Path)
+    if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Path is outside the repository: $full"
+    }
+
+    $current = $full
+    while ($current.Length -ge $root.Length) {
+        if ((Test-Path -LiteralPath $current) -and
+            ((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing to follow a reparse point: $current"
+        }
+
+        $current = Split-Path -Parent $current
+    }
+
+    return $full
+}
+
+function Get-RepositoryProjects([string[]]$Solutions) {
+    $root = [IO.Path]::GetFullPath($script:RepoRoot).TrimEnd('\') + '\'
+    return @($Solutions | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-SolutionProjects $_ } |
+        Where-Object { $_.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) } |
+        Sort-Object -Unique | ForEach-Object { Assert-RepositoryPath $_ })
+}
+
+function Remove-RepositoryBuildOutputs([string[]]$Solutions, [bool]$PurgeJsonLocks) {
+    $projects = @(Get-RepositoryProjects $Solutions)
+    $paths = @(
+        (Join-Path $script:RepoRoot 'artifacts\bin')
+        (Join-Path $script:RepoRoot 'artifacts\obj')
+    ) + @(foreach ($project in $projects) {
         Join-Path (Split-Path $project) 'bin'
         Join-Path (Split-Path $project) 'obj'
     })
 
     foreach ($path in $paths) {
-        if (-not (Test-Path -LiteralPath $path)) {
+        $resolved = Assert-RepositoryPath $path
+        if (-not (Test-Path -LiteralPath $resolved)) {
             continue
         }
 
-        $reparse = @(Get-Item -LiteralPath $path -Force) + @(Get-ChildItem -LiteralPath $path -Recurse -Force) |
+        $reparse = @(Get-Item -LiteralPath $resolved -Force) + @(Get-ChildItem -LiteralPath $resolved -Recurse -Force) |
             Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint } | Select-Object -First 1
         if ($reparse) {
             throw "Refusing to clean through reparse point '$($reparse.FullName)'."
         }
 
-        Write-Host "Deleting build output: $path"
-        Remove-Item -LiteralPath $path -Recurse -Force
+        Write-Host "Deleting build output: $resolved"
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+
+    if ($PurgeJsonLocks) {
+        $source = Assert-RepositoryPath (Join-Path $script:RepoRoot 'src')
+        if (Test-Path -LiteralPath $source -PathType Container) {
+            foreach ($lock in Get-ChildItem -LiteralPath $source -Recurse -Filter 'packages.lock.json' -File) {
+                $resolved = Assert-RepositoryPath $lock.FullName
+                Write-Host "Deleting lock file: $resolved"
+                Remove-Item -LiteralPath $resolved -Force
+            }
+        }
     }
 }
 
@@ -234,25 +289,40 @@ function Invoke-Build([hashtable]$Options) {
     }
 
     $settings = Read-BuildSettings
-    $appProject = Resolve-RepositoryPath $settings.AppProject
+    $appProject = Assert-RepositoryPath (Resolve-RepositoryPath $settings.AppProject)
+    $sourceSolution = Assert-RepositoryPath (Resolve-RepositoryPath $settings.SourceSolution)
+    $packageSolution = Assert-RepositoryPath (Resolve-RepositoryPath $settings.PackageSolution)
 
-    if (-not $Options.Mode) {
-        $selected = (Get-ProjectProperties $appProject @('UsePackageDependency')).UsePackageDependency
-        $Options.Mode = if ($selected -eq 'true') { 'packages' } else { 'source' }
+    if ($Options.Solution) {
+        $solution = Assert-RepositoryPath (Resolve-RepositoryPath $Options.Solution)
+        if (-not $Options.Mode) {
+            if ($solution.EndsWith('.Dev.slnx', [StringComparison]::OrdinalIgnoreCase)) {
+                $Options.Mode = 'source'
+            }
+            elseif ($solution.EndsWith('.slnx', [StringComparison]::OrdinalIgnoreCase)) {
+                $Options.Mode = 'packages'
+            }
+            else {
+                $selected = (Get-ProjectProperties $solution @('UsePackageDependency')).UsePackageDependency
+                $Options.Mode = if ($selected -eq 'true') { 'packages' } else { 'source' }
+            }
+        }
+    }
+    else {
+        if (-not $Options.Mode) {
+            $selected = (Get-ProjectProperties $appProject @('UsePackageDependency')).UsePackageDependency
+            $Options.Mode = if ($selected -eq 'true') { 'packages' } else { 'source' }
+        }
+
+        $solution = if ($Options.Mode -eq 'packages') { $packageSolution } else { $sourceSolution }
     }
 
     $usePackages = if ($Options.Mode -eq 'packages') { 'true' } else { 'false' }
     if ($Options.WarpVersion -and $usePackages -ne 'true') {
         throw '-warpVersion applies to package mode only; add -packages.'
     }
-    $solution = if ($Options.Solution) {
-        Resolve-RepositoryPath $Options.Solution
-    }
-    elseif ($Options.Mode -eq 'packages') {
-        Resolve-RepositoryPath $settings.PackageSolution
-    }
-    else {
-        Resolve-RepositoryPath $settings.SourceSolution
+    if ($usePackages -eq 'true' -and $solution.EndsWith('.Dev.slnx', [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'A development solution contains WARP projects; use the package solution for package mode.'
     }
 
     if (-not (Test-Path -LiteralPath $solution -PathType Leaf)) {
@@ -262,9 +332,6 @@ function Invoke-Build([hashtable]$Options) {
     $native = Get-NativeArchitecture
     $platform = if ($Options.Platform) { $Options.Platform } else { $native }
     $architectures = if ($platform -eq 'all') { @('x64', 'arm64') } else { @($platform) }
-    $terminalLogger = if ($Options.Ci -or $env:CI -eq 'true' -or $env:GITHUB_ACTIONS -eq 'true') { '--tl:off' } else { '--tl:auto' }
-    $properties = @("-p:Configuration=$($Options.Configuration)", "-p:UsePackageDependency=$usePackages")
-    if ($Options.WarpVersion) { $properties += "-p:WarpToolkitVersion=$($Options.WarpVersion)" }
     $logs = Join-Path $script:RepoRoot 'artifacts\logs'
 
     Write-Host "WARP reference mode: $($Options.Mode) ($([IO.Path]::GetFileName($solution)))" -ForegroundColor Cyan
@@ -272,33 +339,60 @@ function Invoke-Build([hashtable]$Options) {
     Push-Location $script:RepoRoot
     try {
         if ($Options.Clean) {
-            Invoke-BuildTool dotnet (@('clean', $solution, '--nologo', '-v:minimal', $terminalLogger) + $properties)
-            Remove-RepositoryBuildOutputs @(
-                (Resolve-RepositoryPath $settings.SourceSolution),
-                (Resolve-RepositoryPath $settings.PackageSolution))
+            foreach ($architecture in $architectures) {
+                $cleanProperties = @(
+                    "-p:Configuration=$($Options.Configuration)", "-p:UsePackageDependency=$usePackages",
+                    "-p:WarpBuildArchitecture=$architecture", '-p:BuildProjectReferences=false'
+                )
+                foreach ($project in @(Get-RepositoryProjects @($solution))) {
+                    Invoke-BuildTool dotnet (@('clean', $project, '--nologo', '-v:minimal', '--tl:on', '-nodeReuse:false') + $cleanProperties)
+                }
+            }
+
+            Remove-RepositoryBuildOutputs -Solutions @($sourceSolution, $packageSolution) -PurgeJsonLocks $Options.PurgeJsonLocks
         }
 
         $needsBuild = ($Options.Build -or $Options.Test) -and -not $Options.NoBuild
-        if ($Options.RestoreOnly -or ($needsBuild -and -not $Options.NoRestore)) {
-            Invoke-BuildTool dotnet (@('restore', $solution, $terminalLogger) + $properties)
+        $testProjects = @($settings['TestProjects'] | Where-Object { $_ })
+        if ($Options.Test -and $testProjects.Count -eq 0) {
+            throw 'eng\build.settings.psd1 defines no TestProjects for -test.'
         }
 
-        if ($needsBuild) {
-            New-Item -ItemType Directory -Path $logs -Force | Out-Null
-            $binlog = Join-Path $logs "build-$($Options.Configuration)-$($Options.Mode).binlog"
-            Invoke-BuildTool dotnet (@('build', $solution, '--no-restore', '-m', $terminalLogger, "-bl:$binlog") + $properties)
-        }
+        foreach ($architecture in $architectures) {
+            $properties = @(
+                "-p:Configuration=$($Options.Configuration)", "-p:UsePackageDependency=$usePackages",
+                "-p:WarpBuildArchitecture=$architecture", '-p:GenerateApiDocs=false'
+            )
+            if ($Options.WarpVersion) { $properties += "-p:WarpToolkitVersion=$($Options.WarpVersion)" }
+            if ($Options.Ci) { $properties += '-p:ContinuousIntegrationBuild=true' }
 
-        if ($Options.Test) {
-            foreach ($testProject in @($settings['TestProjects'] | Where-Object { $_ })) {
-                $testPath = Resolve-RepositoryPath $testProject
-                $isTestProject = (Get-ProjectProperties $testPath @('IsTestProject') $properties).IsTestProject
-                if ($isTestProject -eq 'true') {
-                    $results = Join-Path $script:RepoRoot "artifacts\TestResults\$($Options.Configuration)"
-                    Invoke-BuildTool dotnet (@('test', $testPath, '--no-build', '--no-restore', '--results-directory', $results) + $properties)
+            if ($Options.RestoreOnly -or ($needsBuild -and -not $Options.NoRestore)) {
+                Invoke-BuildTool dotnet (@('restore', $solution, '--tl:on', '-m:1', '-nodeReuse:false') + $properties)
+            }
+
+            if ($needsBuild) {
+                New-Item -ItemType Directory -Path $logs -Force | Out-Null
+                $binlog = Join-Path $logs "build-$($Options.Configuration)-$($Options.Mode)-$architecture.binlog"
+                Invoke-BuildTool dotnet (@('build', $solution, '--no-restore', '-m:1', '--tl:on', '-nodeReuse:false', "-bl:$binlog") + $properties)
+            }
+
+            if ($Options.Test) {
+                if ($architecture -ne $native) {
+                    Write-Warning "Built $architecture test inputs; runtime tests require a native $architecture machine and were not run."
+                    continue
                 }
-                else {
-                    Invoke-BuildTool dotnet (@('run', '--project', $testPath, '--no-build', '--no-restore', '-c', $Options.Configuration) + $properties)
+
+                foreach ($testProject in $testProjects) {
+                    $testPath = Assert-RepositoryPath (Resolve-RepositoryPath $testProject)
+                    $isTestProject = (Get-ProjectProperties $testPath @('IsTestProject') $properties).IsTestProject
+                    if ($isTestProject -eq 'true') {
+                        $results = Join-Path $script:RepoRoot "artifacts\TestResults\$($Options.Mode)\$($Options.Configuration)\$architecture\$([IO.Path]::GetFileNameWithoutExtension($testPath))"
+                        Invoke-BuildTool dotnet (@('test', $testPath, '--no-build', '--no-restore', '--tl:on', '-m:1',
+                            '-nodeReuse:false', '-p:TestTfmsInParallel=false', '--results-directory', $results) + $properties)
+                    }
+                    else {
+                        Invoke-BuildTool dotnet (@('run', '--project', $testPath, '--no-build', '--no-restore', '--tl:on', '-c', $Options.Configuration) + $properties)
+                    }
                 }
             }
         }
@@ -308,9 +402,15 @@ function Invoke-Build([hashtable]$Options) {
             foreach ($architecture in $architectures) {
                 $rid = "win-$architecture"
                 $destination = Join-Path $outputRoot "$($Options.Configuration)\$rid"
+                $properties = @(
+                    "-p:Configuration=$($Options.Configuration)", "-p:UsePackageDependency=$usePackages",
+                    "-p:WarpBuildArchitecture=$architecture", '-p:GenerateApiDocs=false'
+                )
+                if ($Options.WarpVersion) { $properties += "-p:WarpToolkitVersion=$($Options.WarpVersion)" }
+                if ($Options.Ci) { $properties += '-p:ContinuousIntegrationBuild=true' }
                 $publishArguments = @(
                     'publish', $appProject, '-c', $Options.Configuration, '-r', $rid, '--self-contained', 'true',
-                    '-o', $destination, $terminalLogger, "-p:PlatformTarget=$architecture") + $properties
+                    '-o', $destination, '--tl:on', '-nodeReuse:false', "-p:PlatformTarget=$architecture") + $properties
                 if ($settings['PublishProps']) {
                     $publishArguments += "-p:CustomAfterMicrosoftCommonProps=$(Resolve-RepositoryPath $settings.PublishProps)"
                 }
@@ -352,11 +452,13 @@ function Invoke-Build([hashtable]$Options) {
     }
 }
 
-try {
-    Invoke-Build (ConvertTo-BuildOptions $args)
-    exit 0
-}
-catch {
-    Write-Error $_ -ErrorAction Continue
-    exit 1
+if ($MyInvocation.InvocationName -ne '.') {
+    try {
+        Invoke-Build (ConvertTo-BuildOptions $args)
+        exit 0
+    }
+    catch {
+        Write-Error $_ -ErrorAction Continue
+        exit 1
+    }
 }
