@@ -84,6 +84,9 @@ internal static class SensorDemoSymbols
 
     internal static SvgSymbol OptionsRecording { get; } = Load();
 
+    /// <summary>Gets the background-learning options and status symbol.</summary>
+    internal static SvgSymbol Learning { get; } = Load();
+
     /// <summary>Gets the recording playback command symbol.</summary>
     internal static SvgSymbol ReplayPlay { get; } = Load();
 

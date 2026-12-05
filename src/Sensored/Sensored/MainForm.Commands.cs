@@ -235,7 +235,7 @@ public partial class MainForm
             _toolStrip,
             FluentSymbols.AllSymbols.Settings,
             (OnOptionsCommand, true),
-            "Source, sensors, display, route, and recording options",
+            "Source, sensors, display, route, recording, and learning options",
             symbolSize);
         _mapButton.ConfigureItem(
             _toolStrip,

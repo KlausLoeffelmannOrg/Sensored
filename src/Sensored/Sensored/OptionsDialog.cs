@@ -8,7 +8,7 @@ using WarpToolkit.Windows.Bluetooth;
 namespace Sensored;
 
 /// <summary>
-///  Edits the source, display, route, and recording settings relevant to the restored dashboard.
+///  Edits the source, display, route, recording, and learning settings relevant to the restored dashboard.
 /// </summary>
 internal sealed partial class OptionsDialog : Form
 {
@@ -51,6 +51,7 @@ internal sealed partial class OptionsDialog : Form
         InitializeComponent();
         BuildCalibrationPage();
         BuildInteractionPage();
+        BuildLearningPage();
         ApplySectionToolbar();
         LoadOptions();
         UpDownHeightWorkaround.Attach(this);
@@ -666,7 +667,8 @@ internal sealed partial class OptionsDialog : Form
             FrameMode = _sessionLockRadio.Checked
                 ? TabletFrameMode.SessionStartLock
                 : TabletFrameMode.ContinuousMotion,
-            AssumeStaticMountedDevice = _staticMountCheckBox.Checked
+            AssumeStaticMountedDevice = _staticMountCheckBox.Checked,
+            Evaluation = ReadLearningOptions()
         };
 
         DialogResult = DialogResult.OK;
