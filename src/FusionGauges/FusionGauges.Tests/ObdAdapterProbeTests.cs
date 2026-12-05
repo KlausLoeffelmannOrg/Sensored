@@ -125,6 +125,32 @@ public sealed class ObdAdapterProbeTests
         Assert.False(Program.ValidArguments(["bluedriver", " "]));
     }
 
+    [Fact]
+    public void Elm327LiveAssessmentRequiresExplicitLiveFlag()
+    {
+        Assert.True(Program.ValidArguments(["elm327", "OBDII", "--live"]));
+        Assert.True(Program.ValidArguments(["elm327", "OBDII", "--live", "--speed-only"]));
+        Assert.False(Program.ValidArguments(["elm327", "OBDII"]));
+        Assert.False(Program.ValidArguments(["elm327", "OBDII", "--reset"]));
+        Assert.False(Program.ValidArguments(["elm327", " ", "--live"]));
+    }
+
+    [Fact]
+    public void Elm327AssessmentWaitsForEveryPolledMetricButNotUnsupportedBatteryPower()
+    {
+        ObdMetric unsupported = new(null, null, ObdReadingStatus.Unsupported);
+        ObdReadings readings = new(unsupported, unsupported, unsupported, unsupported)
+        {
+            FuelLevel = unsupported,
+            Voltage = unsupported,
+            AmbientTemperature = unsupported,
+            ActualThrottle = unsupported,
+            EngineLoad = unsupported
+        };
+        Assert.False(ElmLiveProbe.HasCompleteTelemetry(readings));
+        Assert.True(ElmLiveProbe.HasCompleteTelemetry(readings with { Battery = unsupported }));
+    }
+
     private static BluetoothDeviceInfo Device(string address)
         => new(address, "BlueDriver", address, BluetoothDeviceKind.LowEnergy, true, null, []);
 }
