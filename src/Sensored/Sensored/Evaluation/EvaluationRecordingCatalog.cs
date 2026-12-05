@@ -1,6 +1,7 @@
 ﻿using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using WarpToolkit.Sensors;
 
 namespace Sensored;
 
@@ -30,7 +31,7 @@ internal static class EvaluationRecordingCatalog
         ];
     }
 
-    private static EvaluationRecording ScanFolder(string folder)
+    internal static EvaluationRecording ScanFolder(string folder)
     {
         const string ManifestName = "recording.manifest.json";
         string name = Path.GetFileName(folder);
@@ -40,7 +41,7 @@ internal static class EvaluationRecordingCatalog
         {
             string[] files = Directory.GetFiles(folder);
             string[] parts = files
-                .Where(static path => GetFormat(path) < int.MaxValue
+                .Where(static path => SensorRecordingReader.DetectFormat(path) != SensorRecordingFormats.None
                     && Path.GetFileName(path).StartsWith("part-", StringComparison.Ordinal)
                     && !Path.GetFileName(path).Contains("--writing", StringComparison.Ordinal))
                 .GroupBy(static path => GetPartIndex(path) is long index
