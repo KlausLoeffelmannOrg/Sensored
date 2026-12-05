@@ -12,7 +12,7 @@ public sealed class SensorDemoSvgTests
     {
         string directory = Path.Combine(AppContext.BaseDirectory, "TestData", "Symbols", "SensorDemo");
         string[] paths = Directory.GetFiles(directory, "*.svg");
-        Assert.Equal(28, paths.Length);
+        Assert.Equal(29, paths.Length);
         GdiSymbolRenderer renderer = new();
 
         foreach (string path in paths)
