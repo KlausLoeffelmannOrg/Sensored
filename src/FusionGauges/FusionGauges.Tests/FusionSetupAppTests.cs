@@ -1092,6 +1092,7 @@ public sealed class FusionSetupAppTests
     [InlineData(ObdAdapterKind.ObdLinkCx)]
     [InlineData(ObdAdapterKind.Ad20)]
     [InlineData(ObdAdapterKind.BlueDriver)]
+    [InlineData(ObdAdapterKind.Elm327)]
     public async Task AdapterOptionsRoundTripThroughBothEditorsAndPersistAcrossRestart(ObdAdapterKind adapter)
         => await RunStaAsync(() =>
         {

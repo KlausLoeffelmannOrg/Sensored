@@ -47,6 +47,50 @@ exit nonzero. Even a successful identity probe does **not** verify vehicle
 telemetry, and does not add a model to WARP's supported list. It never resets the
 adapter, clears codes, requests CAN monitoring, or changes bus mode.
 
+### Generic ELM327 BLE investigation (2026-12-05)
+
+The newly paired adapter advertises as **OBDII** and answers `ATI` with
+**`ELM327 v1.5`**. The casing label is not a manufacturer identification, and
+the reported version does not prove a genuine ELM chip or complete command support.
+Its verified diagnostic service is `0000fff0-0000-1000-8000-00805f9b34fb`:
+write commands to `0000fff2-0000-1000-8000-00805f9b34fb`, receive notifications
+from `0000fff1-0000-1000-8000-00805f9b34fb`. FFF1 also advertises writes;
+that does not make it the command endpoint. These endpoints agree with the
+[community BLE serial reference](https://github.com/vdvornichenko/obd-ble-serial/blob/main/README.md)
+and were confirmed by the live identity exchange.
+
+WARP now exposes **ELM327 (OBDII)** (`ObdAdapterKind.Elm327`) in both apps'
+existing enum-driven adapter selectors. Automatic discovery matches only the
+exact BLE name `OBDII` (case-insensitive). Endpoint and ELM identity validation
+remain mandatory; neither the name nor FFF0 alone establishes compatibility.
+The profile reuses the ELM session, without requiring OBDLink's `STDI` extension.
+
+The CLI can reproduce the bounded, read-only production-library assessment:
+
+```powershell
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- elm327 OBDII --live
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- elm327 OBDII --live --speed-only
+```
+
+These commands explicitly enable ordinary adapter setup and Mode 01 requests,
+unlike the identity-only `probe`. They observe at least ten seconds of polling
+and require valid vehicle speed before reporting success. Mixed mode also waits
+until all ten library PIDs have a non-pending status; unsupported PIDs remain
+unsupported. A failed assessment exits nonzero. They never clear DTCs, request
+actuator operations, enter CAN monitoring, or send vehicle-control requests.
+
+Live assessment through `ObdLinkConnection` confirmed CAN replies from three
+ECUs (`7E8`, `7E9`, `7EB`), selecting `7E8` consistently. Speed, RPM, commanded
+and actual throttle, coolant, fuel level, control-module voltage, ambient
+temperature and engine load were valid. PID 5B (Battery) was not advertised and
+remained unsupported; HV battery power is unavailable. The adapter accepted all
+normal initialization commands and the speed-only `ATCRA7E8`, `ATAT1`, `ATST0A`
+and `010D1` path. CAN monitoring, OEM diagnostics, other buses, long-term
+reliability and other identically named clones have **not** been validated.
+Two ten-second observations measured about **4.1 speed samples/s in mixed mode**
+and **7.9 samples/s in speed-only mode**, with about **120 ms** final request
+latency. These are short hardware observations, not a 20 Hz guarantee.
+
 ### BlueDriver live investigation (2026-11-27)
 
 The paired `BlueDriver-E1D8` was reachable over BLE on this machine. Its

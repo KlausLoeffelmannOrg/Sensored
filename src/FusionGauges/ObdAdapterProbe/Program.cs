@@ -13,6 +13,7 @@ internal static class Program
         ObdAdapterProbe inspect <exact-name-or-address>
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
         ObdAdapterProbe bluedriver <exact-name-or-address> [--live]
+        ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only]
 
         list/inspect discover and read service metadata only; they send no adapter commands.
         probe subscribes to the explicitly selected endpoints and sends only ATI\r.
@@ -22,7 +23,10 @@ internal static class Program
         use paired devices. BGX probes read bus mode and use legacy acknowledged writes.
         bluedriver uses the community-documented XOR/credit protocol and sends only LMI;
         --live additionally sends the official-app LM init sequence and read-only mode 01 PIDs
-        (ignition/ACC on, parked).        Close other adapter apps first. Operate only while parked.
+        (ignition/ACC on, parked).
+        elm327 --live assesses the FFF0 UART using the production ELM327 library connection,
+        standard adapter setup and read-only mode 01 polling; --speed-only measures speed cadence.
+        Close other adapter apps first. Operate only while parked.
         """;
 
     private static readonly JsonSerializerOptions s_jsonOptions = new()
@@ -101,6 +105,18 @@ internal static class Program
                 return 0;
             }
 
+            if (args[0] == "elm327")
+            {
+                Console.Error.WriteLine("ELM327 live assessment: standard setup + read-only mode 01 PIDs.");
+                ElmLiveAssessment result = await ElmLiveProbe.RunAsync(
+                    device: device,
+                    speedOnly: args is [_, _, _, "--speed-only"],
+                    log: Console.Error,
+                    cancellationToken: stop.Token);
+                Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
+                return 0;
+            }
+
             Console.Error.WriteLine($"Inspecting {device.Name} ({device.Kind}); no adapter commands sent.");
             BluetoothDeviceProfile profile = await new BluetoothDeviceInspector().InspectAsync(device, stop.Token);
             Console.WriteLine(JsonSerializer.Serialize(profile, s_jsonOptions));
@@ -157,6 +173,8 @@ internal static class Program
         => args is ["list"]
             || (args is ["inspect", var selector] && !string.IsNullOrWhiteSpace(selector))
             || (args is ["bluedriver", _] or ["bluedriver", _, "--live"] && !string.IsNullOrWhiteSpace(args[1]))
+            || (args is ["elm327", _, "--live"] or ["elm327", _, "--live", "--speed-only"]
+                && !string.IsNullOrWhiteSpace(args[1]))
             || (args is ["probe", var target, var service, var write, var notify]
                 && !string.IsNullOrWhiteSpace(target)
                 && Guid.TryParse(service, out Guid s) && s != Guid.Empty
