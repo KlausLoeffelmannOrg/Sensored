@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using WarpToolkit.Sensors.Fusion;
 using WarpToolkit.WinForms.Extensions.UI;
 using WarpToolkit.WinForms.Symbols;
@@ -142,52 +142,25 @@ public partial class MainForm
             return;
         }
 
-        if (input.Kind == SensorDataKind.Geolocation && input.Geolocation is { SpeedValid: true } gps && gps.FixQuality is not <= 0
-            && double.IsFinite(gps.SpeedMetersPerSecond) && gps.SpeedMetersPerSecond >= 0)
+        if (RoadLearningSampleFactory.FromInput(input, observation.Epoch, observation.Estimate) is { } sample)
         {
-            session.Observe(new(input.ArrivalTimestamp, gps.CoordinateTimestamp, input.Sequence, observation.Epoch,
-                input.SourceId ?? "GPS", input.SourceGeneration, LearningSource.Gps, Speed: gps.SpeedMetersPerSecond,
-                GpsCourseDegrees: double.IsFinite(gps.CourseDegrees) ? gps.CourseDegrees : null,
-                GpsAltitudeMeters: double.IsFinite(gps.AltitudeMeters)
-                    && !(gps.VerticalAccuracyMeters > 30) ? gps.AltitudeMeters : null));
+            session.Observe(sample);
         }
 
-        if (input.Kind == SensorDataKind.OBD2 && input.VehicleTelemetry is { Connected: true } vehicle)
+        if (input.Kind == SensorDataKind.Imu && input.Imu is not null
+            && _bluetoothSensorSource?.Latest is { } bluetooth
+            && bluetooth.IsFreshAt(input.ArrivalTimestamp)
+            && bluetooth.Reading is { } external)
         {
-            bool speedValid = vehicle.SpeedKph is { State: SensorReadingState.Valid, Value: >= 0, Timestamp: { } stamp }
-                && input.ArrivalTimestamp >= stamp && input.ArrivalTimestamp - stamp <= TimeSpan.FromSeconds(2);
-            bool rpmValid = vehicle.Rpm is { State: SensorReadingState.Valid, Value: >= 0, Timestamp: { } rpmStamp }
-                && input.ArrivalTimestamp >= rpmStamp && input.ArrivalTimestamp - rpmStamp <= TimeSpan.FromSeconds(2);
-            session.Observe(new(input.ArrivalTimestamp, speedValid ? vehicle.SpeedKph.Timestamp!.Value : input.SourceTimestamp,
-                input.Sequence, observation.Epoch, input.SourceId ?? "OBD2", input.SourceGeneration, LearningSource.Vehicle,
-                Speed: speedValid ? vehicle.SpeedKph.Value / 3.6 : null, Rpm: rpmValid ? vehicle.Rpm.Value : null));
-        }
-
-        if (input.Kind == SensorDataKind.Imu && input.Imu is { } imu)
-        {
-            FusionEstimate? estimate = observation.Estimate;
-            session.Observe(new(input.ArrivalTimestamp, input.SourceTimestamp, input.Sequence, observation.Epoch,
-                input.SourceId ?? "Internal accelerometer/gyroscope", input.SourceGeneration, LearningSource.Internal,
-                AccelerationMagnitude: imu.Acceleration.Magnitude,
-                AngularRateMagnitude: imu.HasAngularRate ? imu.AngularRate.Magnitude : null,
-                SupportedPitch: estimate is { RejectedSample: false, IsAttitudeSupported: true } ? estimate.Pitch : null,
-                SupportedLateralAcceleration: estimate is { RejectedSample: false, IsAccelerationSupported: true } ? estimate.LateralAccel : null,
-                AccelerationVectorG: imu.Acceleration,
-                AngularRateVectorDegreesPerSecond: imu.HasAngularRate ? imu.AngularRate : null,
-                SupportedLongitudinalAcceleration: estimate is { RejectedSample: false, IsAccelerationSupported: true } ? estimate.LongitudinalAccel : null));
-            if (_bluetoothSensorSource?.Latest is { } bluetooth && bluetooth.IsFreshAt(input.ArrivalTimestamp)
-                && bluetooth.Reading is { } external)
-            {
-                session.Observe(new(input.ArrivalTimestamp, external.Timestamp, input.Sequence, observation.Epoch,
-                    $"Bluetooth accelerometer/gyroscope ({_options.BluetoothSensorDevice?.Id ?? "auto; identity unavailable"})",
-                    0, LearningSource.Bluetooth,
-                    AccelerationMagnitude: Math.Sqrt(external.AccelerationX * external.AccelerationX
-                        + external.AccelerationY * external.AccelerationY + external.AccelerationZ * external.AccelerationZ),
-                    AngularRateMagnitude: Math.Sqrt(external.AngularRateX * external.AngularRateX
-                        + external.AngularRateY * external.AngularRateY + external.AngularRateZ * external.AngularRateZ),
-                    AccelerationVectorG: new(external.AccelerationX, external.AccelerationY, external.AccelerationZ),
-                    AngularRateVectorDegreesPerSecond: new(external.AngularRateX, external.AngularRateY, external.AngularRateZ)));
-            }
+            session.Observe(new(input.ArrivalTimestamp, external.Timestamp, input.Sequence, observation.Epoch,
+                $"Bluetooth accelerometer/gyroscope ({_options.BluetoothSensorDevice?.Id ?? "auto; identity unavailable"})",
+                0, LearningSource.Bluetooth,
+                AccelerationMagnitude: Math.Sqrt(external.AccelerationX * external.AccelerationX
+                    + external.AccelerationY * external.AccelerationY + external.AccelerationZ * external.AccelerationZ),
+                AngularRateMagnitude: Math.Sqrt(external.AngularRateX * external.AngularRateX
+                    + external.AngularRateY * external.AngularRateY + external.AngularRateZ * external.AngularRateZ),
+                AccelerationVectorG: new(external.AccelerationX, external.AccelerationY, external.AccelerationZ),
+                AngularRateVectorDegreesPerSecond: new(external.AngularRateX, external.AngularRateY, external.AngularRateZ)));
         }
     }
 }
