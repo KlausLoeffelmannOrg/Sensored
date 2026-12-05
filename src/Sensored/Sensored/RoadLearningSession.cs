@@ -1,3 +1,4 @@
+﻿using System.Text.Json.Serialization;
 using WarpToolkit.Sensors;
 
 namespace Sensored;
@@ -88,7 +89,14 @@ internal sealed record RoadLearningQuestion(
     Guid Id, Guid SessionId, DateTimeOffset Start, DateTimeOffset End,
     RoadCondition Condition, int Level, int Confidence, string ModelVersion,
     string Profile, string? RecordingPath, RoadSourceEvidence[] Sources, RoadLearningSample[] Samples,
-    long Continuity);
+    long Continuity)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? RuleConfidence { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LearnedModelGeneration { get; init; }
+}
 
 internal enum RoadLearningWaitState
 {
@@ -114,6 +122,7 @@ internal sealed class RoadLearningSession
     private readonly Dictionary<LearningSource, DateTimeOffset> _lastSample = [];
     private readonly Dictionary<LearningSource, DateTimeOffset> _lastArrival = [];
     private readonly Dictionary<LearningSource, Queue<double>> _clockLags = [];
+    private readonly RoadLearnedModel? _model;
     private DateTimeOffset? _startedWindow;
     private DateTimeOffset? _lastReceived;
     private int? _epoch;
@@ -125,9 +134,10 @@ internal sealed class RoadLearningSession
     private long _continuity;
     private string? _lastContinuityBreak;
 
-    internal RoadLearningSession(string profile)
+    internal RoadLearningSession(string profile, RoadLearnedModel? model = null)
     {
         Profile = profile;
+        _model = model;
     }
 
     internal Guid Id { get; } = Guid.NewGuid();
@@ -361,25 +371,33 @@ internal sealed class RoadLearningSession
         }
     }
 
-    internal RoadLearningQuestion? TryQuestion(DateTimeOffset now, string? recordingPath)
+    /// <summary>
+    ///  Evaluates the current window without advancing the question candidate or last asked condition.
+    /// </summary>
+    internal (RoadCondition Condition, int Level, int Confidence)? Peek(DateTimeOffset now)
     {
         lock (_gate)
         {
-            if (!_active || now < _pausedUntil || _startedWindow is null
-                || now - _startedWindow < Window || _lastReceived is null
-                || now < _lastReceived || now - _lastReceived > TimeSpan.FromSeconds(2))
+            if (!TryReadWindow(now, out RoadLearningSample[] samples))
             {
                 return null;
             }
 
-            RoadLearningSample[] samples = CurrentSamples(now);
-            if (samples.Length == 0)
+            return Recognize(samples, BuildEvidence(samples, now), now);
+        }
+    }
+
+    internal RoadLearningQuestion? TryQuestion(DateTimeOffset now, string? recordingPath)
+    {
+        lock (_gate)
+        {
+            if (!TryReadWindow(now, out RoadLearningSample[] samples))
             {
                 return null;
             }
 
             RoadSourceEvidence[] evidence = BuildEvidence(samples, now);
-            var decision = Recognize(samples, evidence, now);
+            (RoadCondition Condition, int Level, int Confidence)? decision = Recognize(samples, evidence, now);
             if (decision is not { } guess || guess.Condition == _lastAsked)
             {
                 _candidate = null;
@@ -393,7 +411,8 @@ internal sealed class RoadLearningSession
                 return null;
             }
 
-            if (now - _candidateSince < TimeSpan.FromSeconds(2))
+            TimeSpan hold = _model?.CandidateHold(guess.Condition) ?? TimeSpan.FromSeconds(2);
+            if (now - _candidateSince < hold)
             {
                 return null;
             }
@@ -405,9 +424,30 @@ internal sealed class RoadLearningSession
             })];
             _lastAsked = guess.Condition;
             _candidate = null;
+            int confidence = _model?.Calibrate(guess.Condition, guess.Confidence) ?? guess.Confidence;
+
             return new(Guid.NewGuid(), Id, now - Window, now, guess.Condition, guess.Level,
-                guess.Confidence, ModelVersion, Profile, recordingPath, evidence, samples, _continuity);
+                confidence, ModelVersion, Profile, recordingPath, evidence, samples, _continuity)
+            {
+                RuleConfidence = _model is not null ? guess.Confidence : null,
+                LearnedModelGeneration = _model?.Generation
+            };
         }
+    }
+
+    private bool TryReadWindow(DateTimeOffset now, out RoadLearningSample[] samples)
+    {
+        if (!_active || now < _pausedUntil || _startedWindow is null
+            || now - _startedWindow < Window || _lastReceived is null
+            || now < _lastReceived || now - _lastReceived > TimeSpan.FromSeconds(2))
+        {
+            samples = [];
+            return false;
+        }
+
+        samples = CurrentSamples(now);
+
+        return samples.Length != 0;
     }
 
     private RoadLearningSample[] CurrentSamples(DateTimeOffset now)
