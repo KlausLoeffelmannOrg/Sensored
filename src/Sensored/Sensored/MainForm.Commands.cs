@@ -1299,6 +1299,7 @@ public partial class MainForm
             return;
         }
 
+        await ApplyBackgroundEvaluationOptionsAsync(previousOptions).ConfigureAwait(true);
         SetStatus(previousOptions.ObdAdapter != _options.ObdAdapter || previousOptions.ObdDevice != _options.ObdDevice
             || previousOptions.BluetoothSensorDevice != _options.BluetoothSensorDevice
             ? "Bluetooth choices saved. Enabled live sources are reconnecting to the selected devices; no pairing was requested."

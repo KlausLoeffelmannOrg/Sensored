@@ -103,7 +103,7 @@ internal sealed class EvaluationWorkerHost : IDisposable
 
     private async Task<int> RunAsync()
     {
-        Task pipe = ListenAsync(_lifetime.Token);
+        Task pipe = Task.CompletedTask;
         Task parent = WatchParentAsync(_lifetime.Token);
         int exitCode = 0;
         try
@@ -121,6 +121,7 @@ internal sealed class EvaluationWorkerHost : IDisposable
                 }
             }
 
+            pipe = ListenAsync(_lifetime.Token);
             while (!_lifetime.IsCancellationRequested)
             {
                 await _wake.WaitAsync(_lifetime.Token).ConfigureAwait(false);

@@ -20,7 +20,7 @@ internal interface IEvaluationWorkerConnection
 internal sealed class BackgroundEvaluationController : IAsyncDisposable
 {
     private readonly EvaluationPaths _paths;
-    private readonly string _recordingsRoot;
+    private string _recordingsRoot;
     private readonly string _labelsRoot;
     private readonly string _executable;
     private readonly Func<CancellationToken, Task<IEvaluationWorkerConnection>> _connect;
@@ -63,6 +63,18 @@ internal sealed class BackgroundEvaluationController : IAsyncDisposable
 
     internal IReadOnlyList<EvaluationRecordingInfo> ReadRecordings()
         => EvaluationLedger.Load(_paths).ToInfos();
+
+    internal Task SetRecordingsRootAsync(string root)
+        => PerformAsync(async () =>
+        {
+            string fullPath = Path.GetFullPath(root);
+            if (!string.Equals(fullPath, _recordingsRoot, StringComparison.OrdinalIgnoreCase))
+            {
+                await StopWorkerAsync().ConfigureAwait(false);
+                _recordingsRoot = fullPath;
+                _lastAutomaticIdleSince = null;
+            }
+        });
 
     internal Task StartAsync(bool manual)
         => PerformAsync(() => StartCoreAsync(manual));
@@ -218,6 +230,13 @@ internal sealed class BackgroundEvaluationController : IAsyncDisposable
     {
         Dictionary<string, EvaluationLedgerEntry> entries = EvaluationLedger.Load(_paths).Entries
             .ToDictionary(static entry => entry.Name, StringComparer.OrdinalIgnoreCase);
+        DateTimeOffset? publishedAt = LearnedModelStore.TryLoad(_paths.Model)?.CreatedAt;
+        if (entries.Values.Any(entry => entry.State == EvaluationRecordingState.Completed
+            && entry.CompletedAt is { } finished && (publishedAt is null || finished > publishedAt)))
+        {
+            return true;
+        }
+
         return EvaluationRecordingCatalog.Scan(_recordingsRoot).Any(recording =>
             recording.Finalized && (!entries.TryGetValue(recording.Name, out EvaluationLedgerEntry? entry)
                 || entry.Fingerprint != recording.Fingerprint || entry.EvaluatorVersion != EvaluationLedger.EvaluatorVersion

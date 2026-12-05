@@ -148,6 +148,7 @@ public partial class MainForm
         FusionReadinessSnapshot readiness = ReadFusionReadiness();
         _tabletFrameLabel.Text = readiness.Summary;
         CheckpointFusionLearning();
+        UpdateBackgroundEvaluationConditions();
         _tabletFrameLabel.ToolTipText = readiness.Details;
         if (_lastReadinessSummary != readiness.Summary)
         {

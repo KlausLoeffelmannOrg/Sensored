@@ -57,7 +57,7 @@ public partial class MainForm
             return;
         }
 
-        RoadLearningSession session = new(JsonSerializer.Serialize(new
+        string profile = JsonSerializer.Serialize(new
         {
             Mount = _activeVehicleMount,
             InternalFrame = _options.InternalSensorFrame,
@@ -66,7 +66,9 @@ public partial class MainForm
             ObdDevice = _options.ObdDevice?.Id,
             BluetoothDevice = _options.BluetoothSensorDevice?.Id,
             Engine = (_fusionEngine as IFusionConfigurationSource)?.Configuration
-        }));
+        });
+        RoadLearningSession session = new(
+            profile: profile, model: _options.Evaluation.ApplyLearnedModel ? _learnedModel?.Road : null);
         RoadLearningJournal journal = new(_automation?.LabelsPath ?? RoadLearningRoot, session.Id);
         RoadLearningQuizDialog dialog = new(session, journal, () => CanRunRoadLearning,
             () => _recording?.FolderPath, (message, exception) => ShowError(message, exception), Font);

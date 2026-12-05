@@ -57,6 +57,12 @@ internal static class DemoSettings
     internal const string ConfirmSensorStartKey = "Source.ConfirmSensorStart";
     internal const string ToolbarCommandTimeoutKey = "Display.ToolbarCommandTimeoutSeconds";
     internal const string ToolbarIdleTimeoutKey = "Display.ToolbarIdleTimeoutSeconds";
+    internal const string AutoEvaluateKey = "Learning.AutoEvaluate";
+    internal const string EvaluationRequireAcPowerKey = "Learning.RequireAcPower";
+    internal const string EvaluationIdleMinutesKey = "Learning.IdleMinutes";
+    internal const string EvaluationThrottlePercentKey = "Learning.ThrottlePercent";
+    internal const string EvaluationPriorityKey = "Learning.Priority";
+    internal const string ApplyLearnedModelKey = "Learning.ApplyLearnedModel";
 
     /// <summary>
     ///  Applies saved display, source, route, and recording choices onto <paramref name="options"/>.
@@ -145,6 +151,8 @@ internal static class DemoSettings
         speedometer.Validate();
         ObdAdapterKind adapter = settings.Get(ObdAdapterKey, options.ObdAdapter);
         _ = ObdAdapters.GetName(adapter);
+        BackgroundEvaluationOptions evaluation = options.Evaluation;
+        EvaluationPriority priority = settings.Get(EvaluationPriorityKey, evaluation.Priority);
 
         return options with
         {
@@ -196,7 +204,16 @@ internal static class DemoSettings
             AssumeStaticMountedDevice = settings.Get(
                 AssumeStaticMountedDeviceKey,
                 options.AssumeStaticMountedDevice),
-            VehicleMount = settings.Get(VehicleMountKey, options.VehicleMount)
+            VehicleMount = settings.Get(VehicleMountKey, options.VehicleMount),
+            Evaluation = evaluation with
+            {
+                Automatic = settings.Get(AutoEvaluateKey, evaluation.Automatic),
+                RequireAcPower = settings.Get(EvaluationRequireAcPowerKey, evaluation.RequireAcPower),
+                IdleMinutes = Math.Clamp(settings.Get(EvaluationIdleMinutesKey, evaluation.IdleMinutes), 1, 120),
+                ThrottlePercent = Math.Clamp(settings.Get(EvaluationThrottlePercentKey, evaluation.ThrottlePercent), 5, 100),
+                Priority = Enum.IsDefined(priority) ? priority : evaluation.Priority,
+                ApplyLearnedModel = settings.Get(ApplyLearnedModelKey, evaluation.ApplyLearnedModel)
+            }
         };
     }
 
@@ -254,6 +271,12 @@ internal static class DemoSettings
         settings.Set(FrameModeKey, options.FrameMode.ToString());
         settings.Set(AssumeStaticMountedDeviceKey, options.AssumeStaticMountedDevice);
         settings.Set(VehicleMountKey, options.VehicleMount);
+        settings.Set(AutoEvaluateKey, options.Evaluation.Automatic);
+        settings.Set(EvaluationRequireAcPowerKey, options.Evaluation.RequireAcPower);
+        settings.Set(EvaluationIdleMinutesKey, options.Evaluation.IdleMinutes);
+        settings.Set(EvaluationThrottlePercentKey, options.Evaluation.ThrottlePercent);
+        settings.Set(EvaluationPriorityKey, options.Evaluation.Priority);
+        settings.Set(ApplyLearnedModelKey, options.Evaluation.ApplyLearnedModel);
     }
 
     private static SensorReferenceFrame ReadSensorFrame(

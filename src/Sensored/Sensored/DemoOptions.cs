@@ -207,13 +207,29 @@ internal sealed record DemoOptions
     /// <summary>Gets the independently measured complete installation used only for live sessions.</summary>
     internal VehicleMountReference? VehicleMount { get; init; }
 
-    /// <summary>Creates live fusion with the measured mount, never assigning it to historical input.</summary>
-    internal IFusionEngine CreateFusionEngine(bool isReplay)
-        => !isReplay && VehicleMount is { } mount
-            ? FusionEngineFactory.CreateDefault(mount,
-                allowGpsFallbackForSelectedObd: true, usePositionDerivedCourse: true)
-            : FusionEngineFactory.CreateDefault(
+    /// <summary>
+    ///  Gets the scheduling and application preferences for evaluated recordings.
+    /// </summary>
+    internal BackgroundEvaluationOptions Evaluation { get; init; } = new();
+
+    /// <summary>
+    ///  Creates live fusion with the measured mount and optional drift model, never applying them to replay.
+    /// </summary>
+    internal IFusionEngine CreateFusionEngine(bool isReplay, LearnedModel? learned = null)
+    {
+        if (isReplay || VehicleMount is not { } mount)
+        {
+            return FusionEngineFactory.CreateDefault(
                 allowGpsFallbackForSelectedObd: true, usePositionDerivedCourse: true);
+        }
+
+        IFusionEngine inner = FusionEngineFactory.CreateDefault(
+            vehicleMount: mount, allowGpsFallbackForSelectedObd: true, usePositionDerivedCourse: true);
+
+        return Evaluation.ApplyLearnedModel && learned is not null
+            ? LearnedGravityFusionEngine.Wrap(inner, mount, learned.Gravity, learned.Generation)
+            : inner;
+    }
 
     /// <summary>
     ///  Converts the source-related choices into service options.
