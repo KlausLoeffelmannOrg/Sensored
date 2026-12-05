@@ -28,8 +28,15 @@ internal sealed class EvaluationPaths(string dataRoot)
     internal void DeleteCheckpoint(string name)
     {
         string path = Checkpoint(name);
-        File.Delete(path);
-        File.Delete(path + ".bak");
+        try
+        {
+            File.Delete(path + ".bak");
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // A new data root need not have a checkpoints directory yet.
+        }
     }
 
     internal void DeleteStagingFiles()

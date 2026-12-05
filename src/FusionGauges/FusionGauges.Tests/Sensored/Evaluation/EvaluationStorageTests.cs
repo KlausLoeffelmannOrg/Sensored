@@ -43,7 +43,7 @@ public sealed class EvaluationStorageTests : IDisposable
         EvaluationResultIdentity identity = new(
             entry.Name, entry.FolderPath, entry.Fingerprint!, entry.EvaluatorVersion, entry.ChunkParts,
             entry.PartCount, entry.Bytes);
-        AtomicFile.Write(paths.Result(entry.Name), new { Identity = identity });
+        AtomicFile.Write(paths.Result(entry.Name), new RecordingEvaluationResult(identity, 0, [], 0, []));
         File.WriteAllText(paths.Ledger + ".bak", "{\"Version\":");
         ledger = EvaluationLedger.Load(paths);
         ledger.Reconcile(catalog, chunkParts: 1);

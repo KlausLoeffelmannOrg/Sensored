@@ -122,9 +122,7 @@ internal sealed class EvaluationLedger
 
         foreach (string path in Directory.EnumerateFiles(_paths.Results, "*.json"))
         {
-            ResultHeader? header = AtomicFile.TryRead<ResultHeader>(
-                path, static result => result.Identity?.IsValid() == true);
-            if (header?.Identity is not { } identity)
+            if (RecordingEvaluationResult.TryLoad(path)?.Identity is not { } identity)
             {
                 continue;
             }
@@ -169,5 +167,4 @@ internal sealed class EvaluationLedger
                 .Distinct(StringComparer.OrdinalIgnoreCase).Count() == snapshot.Entries.Length;
 
     private sealed record Snapshot(int Version, EvaluationLedgerEntry[] Entries);
-    private sealed record ResultHeader(EvaluationResultIdentity Identity);
 }
