@@ -153,6 +153,7 @@ public partial class MainForm
         }
 
         _evaluation = null;
+        evaluation.StatusChanged -= OnEvaluationStatusChanged;
         evaluation.ModelPublished -= OnEvaluationModelPublished;
         try
         {

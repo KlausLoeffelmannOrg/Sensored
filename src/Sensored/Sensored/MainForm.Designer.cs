@@ -118,6 +118,7 @@ partial class MainForm
         _replayResetMenuItem = new ToolStripMenuItem();
         _replayFileLabel = new ToolStripStatusLabel();
         _imuRateLabel = new ToolStripStatusLabel();
+        _evaluationStatusButton = new SymbolStatusStripCommand();
         _gpsRateLabel = new ToolStripStatusLabel();
         _obdStatusLabel = new ToolStripStatusLabel();
         _rawStatusLabel = new ToolStripStatusLabel();
@@ -737,7 +738,7 @@ partial class MainForm
         // _statusStrip
         // 
         _statusStrip.ImageScalingSize = new Size(32, 32);
-        _statusStrip.Items.AddRange(new ToolStripItem[] { _statusLabel, _gpsRateLabel, _obdStatusLabel, _rawStatusLabel, _replayPlayStatusButton, _replayStopStatusButton, _replayBackwardSeparator, _replayFastBackwardButton, _replaySlowBackwardButton, _replayPauseSeparator, _replayPauseStatusButton, _replayForwardSeparator, _replaySlowForwardButton, _replayFastForwardButton, _replayTimeSeparator, _replayTimeButton, _replayFileLabel, _imuRateLabel, _statusSpring, _lastExceptionButton, _helpStatusButton });
+        _statusStrip.Items.AddRange(new ToolStripItem[] { _statusLabel, _gpsRateLabel, _obdStatusLabel, _rawStatusLabel, _replayPlayStatusButton, _replayStopStatusButton, _replayBackwardSeparator, _replayFastBackwardButton, _replaySlowBackwardButton, _replayPauseSeparator, _replayPauseStatusButton, _replayForwardSeparator, _replaySlowForwardButton, _replayFastForwardButton, _replayTimeSeparator, _replayTimeButton, _replayFileLabel, _imuRateLabel, _evaluationStatusButton, _statusSpring, _lastExceptionButton, _helpStatusButton });
         _statusStrip.Location = new Point(0, 1082);
         _statusStrip.Name = "_statusStrip";
         _statusStrip.Padding = new Padding(1, 0, 40, 0);
@@ -933,6 +934,19 @@ partial class MainForm
         _imuRateLabel.Size = new Size(173, 36);
         _imuRateLabel.Text = "Sensors 0.0 Hz";
         // 
+        // _evaluationStatusButton
+        // 
+        _evaluationStatusButton.AccessibleName = "Background evaluation status";
+        _evaluationStatusButton.AccessibleRole = AccessibleRole.PushButton;
+        _evaluationStatusButton.AutoSize = false;
+        _evaluationStatusButton.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+        _evaluationStatusButton.Image = null;
+        _evaluationStatusButton.Name = "_evaluationStatusButton";
+        _evaluationStatusButton.Size = new Size(160, 36);
+        _evaluationStatusButton.Text = "Learning off";
+        _evaluationStatusButton.ToolTipText = "Learning off";
+        _evaluationStatusButton.Click += OnEvaluationStatusClick;
+        // 
         // _gpsRateLabel
         // 
         _gpsRateLabel.BorderSides = ToolStripStatusLabelBorderSides.Left;
@@ -1088,6 +1102,7 @@ partial class MainForm
     private TabViews.ObdRawTabView _rawObdTabHost;
     private ToolStripStatusLabel _statusLabel;
     private ToolStripStatusLabel _imuRateLabel;
+    private SymbolStatusStripCommand _evaluationStatusButton;
     private ToolStripStatusLabel _gpsRateLabel;
     private SymbolStatusStripCommand _helpStatusButton;
     private SymbolStatusStripCommand _lastExceptionButton;
