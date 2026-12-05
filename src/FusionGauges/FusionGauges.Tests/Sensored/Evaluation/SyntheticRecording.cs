@@ -36,6 +36,7 @@ internal static class SyntheticRecording
                 {
                     Sequence = sequence,
                     Kind = SensorDataKind.Geolocation,
+                    SourceId = "synthetic-gps",
                     SourceTimestamp = time,
                     ArrivalTimestamp = time,
                     Geolocation = new(
@@ -66,6 +67,7 @@ internal static class SyntheticRecording
             {
                 Sequence = sequence + 1,
                 Kind = SensorDataKind.Imu,
+                SourceId = "synthetic-imu",
                 SourceTimestamp = time,
                 ArrivalTimestamp = time,
                 Imu = new(
