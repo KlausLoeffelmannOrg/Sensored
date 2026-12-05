@@ -1,4 +1,4 @@
-namespace Sensored;
+﻿namespace Sensored;
 
 /// <summary>Passenger-operated, modeless quiz. Viewing evidence discards the frozen question.</summary>
 internal sealed class RoadLearningQuizDialog : Form
@@ -147,6 +147,22 @@ internal sealed class RoadLearningQuizDialog : Form
         base.OnShown(e);
     }
 
+    /// <summary>
+    ///  Formats the confidence caption, naming calibrated evidence when a learned model is active.
+    /// </summary>
+    internal static string ConfidenceCaption(int confidence, RoadLearnedModel? model)
+    {
+        if (model is null)
+        {
+            return $"My guess - Confidence {confidence} %: (experimental rule score)";
+        }
+
+        int labels = model.Conditions.Sum(static item => item.Confirmed + item.Rejected);
+        int evidence = model.EvaluatedRecordings + labels;
+
+        return $"My guess - Confidence {confidence} %: (rule score calibrated by {evidence} evaluated drives/labels)";
+    }
+
     internal void Poll(DateTimeOffset now)
     {
         if (!_canContinue() || !_session.Active)
@@ -184,7 +200,7 @@ internal sealed class RoadLearningQuizDialog : Form
         }
 
         _question = question;
-        _confidence.Text = $"My guess - Confidence {question.Confidence} %: (experimental rule score)";
+        _confidence.Text = ConfidenceCaption(question.Confidence, _session.LearnedModel);
         _condition.Text = RoadConditions.Headline(question.Condition, question.Level);
         _notice.Text = $"Last 30 seconds, ending {question.End:T}. Tap your level, or 0 if the condition is wrong.\r\n"
             + "1 = soft / gentle / Grandpa; 5 = very rough / strong / steep / Schumacher. Passenger use only.\r\n"

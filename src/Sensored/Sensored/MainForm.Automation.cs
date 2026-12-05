@@ -8,11 +8,25 @@ public partial class MainForm
     {
         if (_automation is not null) { throw new InvalidOperationException("Automation is already configured."); }
         _automation = new(directory, ExecuteAutomationCommandAsync, GetAutomationState,
-            () => _roadQuizDialog is { IsDisposed: false } quiz ? [this, quiz] : [this],
+            OpenAutomationWindows,
             (message, exception) => _log.Error(message, exception));
         _options = _options with { AutoRecording = false };
         Text += " - AUTOMATION (isolated quiz labels)";
         Disposed += (_, _) => _automation.Dispose();
+    }
+
+    private IEnumerable<Form> OpenAutomationWindows()
+    {
+        yield return this;
+        if (_roadQuizDialog is { IsDisposed: false } quiz)
+        {
+            yield return quiz;
+        }
+
+        if (EvaluationStatusDialog.Current is { Visible: true } status)
+        {
+            yield return status;
+        }
     }
 
     private async Task StartAutomationAsync()
@@ -74,6 +88,8 @@ public partial class MainForm
                 await evaluation.StartAsync(manual: true).ConfigureAwait(true);
                 break;
             case "evaluation-status":
+                InitializeBackgroundEvaluation();
+                ShowEvaluationStatus();
                 break;
             case "close":
                 Close();

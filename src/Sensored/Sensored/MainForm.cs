@@ -1728,6 +1728,7 @@ namespace Sensored
         private void OnMainFormDisposed(object? sender, EventArgs e)
         {
             Disposed -= OnMainFormDisposed;
+            EvaluationStatusDialog.CloseInstance();
             DisposeBackgroundEvaluationAsync().GetAwaiter().GetResult();
             _exceptionPopup?.Dispose();
             _exceptionPopup = null;
