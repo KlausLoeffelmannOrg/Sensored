@@ -14,6 +14,9 @@ internal sealed record RoadLearnedModel(
     [JsonIgnore]
     internal int Generation { get; init; }
 
+    [JsonIgnore]
+    internal int EvaluatedRecordings { get; init; }
+
     internal int Calibrate(RoadCondition condition, int ruleConfidence)
     {
         RoadConditionEvidence? evidence = Find(condition);

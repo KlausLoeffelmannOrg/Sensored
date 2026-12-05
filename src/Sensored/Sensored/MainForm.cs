@@ -355,6 +355,7 @@ namespace Sensored
         {
             base.OnShown(e);
             ApplyMapLayout();
+            InitializeBackgroundEvaluation();
             OpenFusionLearning();
             ShowLastStatusNotification();
             if (_options.UseObd)
@@ -399,7 +400,8 @@ namespace Sensored
                     || _terminalSourceStopFailure is not null
                     || _obdSource is not null
                     || _bluetoothSensorSource is not null
-                    || _sensorSourceFactory is not null))
+                    || _sensorSourceFactory is not null
+                    || _evaluation is not null))
             {
                 e.Cancel = true;
                 _statusNotification?.Dismiss();
@@ -497,6 +499,7 @@ namespace Sensored
                     return;
                 }
 
+                await DisposeBackgroundEvaluationAsync().ConfigureAwait(true);
                 close = true;
             }
             catch (Exception exception)
@@ -710,6 +713,7 @@ namespace Sensored
 
             _transitioning = true;
             _statusCleanupItem = 0;
+            UpdateBackgroundEvaluationConditions();
             UpdateCommandStates();
 
             try
@@ -781,6 +785,7 @@ namespace Sensored
             finally
             {
                 _transitioning = false;
+                UpdateBackgroundEvaluationConditions();
                 UpdateCommandStates();
             }
         }
@@ -796,6 +801,7 @@ namespace Sensored
             _transitioning = true;
             _statusStopping = true;
             _statusCleanupItem = 0;
+            UpdateBackgroundEvaluationConditions();
             UpdateCommandStates();
 
             try
@@ -807,6 +813,7 @@ namespace Sensored
             {
                 _statusStopping = false;
                 _transitioning = false;
+                UpdateBackgroundEvaluationConditions();
                 UpdateCommandStates();
             }
         }
@@ -1184,6 +1191,7 @@ namespace Sensored
             finally
             {
                 _transitioning = false;
+                UpdateBackgroundEvaluationConditions();
                 UpdateCommandStates();
             }
 
@@ -1713,11 +1721,13 @@ namespace Sensored
                 throw new AggregateException("Recording finalization was incomplete; independent artifacts were retained.", failures);
             }
             SetStatusAndLog($"Recording finalized in {recording.FolderPath}");
+            RearmBackgroundEvaluation();
         }
 
         private void OnMainFormDisposed(object? sender, EventArgs e)
         {
             Disposed -= OnMainFormDisposed;
+            DisposeBackgroundEvaluationAsync().GetAwaiter().GetResult();
             _exceptionPopup?.Dispose();
             _exceptionPopup = null;
             _statusNotification?.Dispose();

@@ -53,6 +53,31 @@ public sealed class BackgroundEvaluationControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task AutomaticRestartsToPublishAResultAlreadyCommittedBeforeInterruption()
+    {
+        EvaluationPaths paths = new(Path.Combine(_root, "learning"));
+        string sources = Path.Combine(_root, "recordings");
+        string drive = Path.Combine(sources, "drive");
+        await SyntheticRecording.WriteAsync(drive, Array.Empty<SensorEnvelope>());
+        EvaluationRecording recording = Assert.Single(EvaluationRecordingCatalog.Scan(sources));
+        EvaluationResultIdentity identity = new(
+            recording.Name, recording.FolderPath, recording.Fingerprint!, EvaluationLedger.EvaluatorVersion,
+            ChunkParts: 5, PartCount: 1, Bytes: recording.Bytes);
+        AtomicFile.Write(paths.Result(recording.Name), new RecordingEvaluationResult(identity, 0, [], 0, []));
+        FakeWorker worker = new(paths);
+        await using BackgroundEvaluationController controller = new(
+            paths, sources, Path.Combine(_root, "labels"), connect: _ => Task.FromResult<IEvaluationWorkerConnection>(worker));
+        Assert.Equal(0, controller.Status.RecordingsPending);
+        Assert.Equal(1, controller.Status.RecordingsCompleted);
+        DateTimeOffset now = SyntheticRecording.Origin;
+        controller.UpdateConditions(new(
+            Automatic: true, RequireAcPower: true, IdleMinutes: 5, DrivingOrReplay: false,
+            OnAcPower: true, IdleSince: now.AddMinutes(-6), Now: now));
+        await WaitForAsync(() => controller.Status.State == EvaluationState.Evaluating);
+        Assert.Equal(EvaluationRpc.Start, Assert.Single(worker.Methods));
+    }
+
+    [Fact]
     public async Task ManualRunIgnoresBatteryButNeverStartsUnpausedDuringDriving()
     {
         EvaluationPaths paths = new(_root);
