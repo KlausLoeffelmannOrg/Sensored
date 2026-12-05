@@ -14,7 +14,10 @@ internal static class LearnedModelStore
 
         return model is null
             ? null
-            : model with { Road = model.Road with { Generation = model.Generation } };
+            : model with
+            {
+                Road = model.Road with { Generation = model.Generation, EvaluatedRecordings = model.Evidence.Recordings }
+            };
     }
 
     internal static string ComputeHash(LearnedGravityModel gravity, RoadLearnedModel road, LearnedModelEvidence evidence)

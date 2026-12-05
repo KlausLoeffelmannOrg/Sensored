@@ -106,12 +106,23 @@ public partial class MainForm
             }
             else
             {
+                if (replayPath is null && _evaluation is not null)
+                {
+                    LoadLearnedModel();
+                }
+
+                LearnedModel? learned = _learnedModel;
                 engine = replayPath is null
-                    ? _options.CreateFusionEngine(isReplay: false)
+                    ? _options.CreateFusionEngine(isReplay: false, learned: learned)
                     : RecordedFusionEngine.Open(Path.GetDirectoryName(replayPath)!)
                         ?? _options.CreateFusionEngine(isReplay: true);
                 _activeVehicleMount = replayPath is null ? _options.VehicleMount : null;
                 _fusionEngine = engine;
+                if (replayPath is null)
+                {
+                    LogLearnedGravity(engine, learned);
+                }
+
                 if (engine is RecordedFusionEngine)
                 {
                     _log.Information("Replay: restoring recorded fusion configuration epochs, including the physical installation.");

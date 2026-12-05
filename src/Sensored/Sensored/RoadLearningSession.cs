@@ -142,6 +142,7 @@ internal sealed class RoadLearningSession
 
     internal Guid Id { get; } = Guid.NewGuid();
     internal string Profile { get; }
+    internal RoadLearnedModel? LearnedModel => _model;
     internal bool Active { get { lock (_gate) { return _active; } } }
     internal DateTimeOffset PausedUntil { get { lock (_gate) { return _pausedUntil; } } }
     internal long ContinuityBreaks { get { lock (_gate) { return _continuity; } } }

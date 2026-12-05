@@ -1,4 +1,4 @@
-namespace Sensored;
+﻿namespace Sensored;
 
 public partial class MainForm
 {
@@ -63,6 +63,18 @@ public partial class MainForm
             case "stop-session":
                 await StopSensorSessionAsync().ConfigureAwait(true);
                 break;
+            case "evaluate-now":
+                InitializeBackgroundEvaluation();
+                UpdateBackgroundEvaluationConditions();
+                if (_evaluation is not { } evaluation)
+                {
+                    throw new InvalidOperationException("Background evaluation is not available.");
+                }
+
+                await evaluation.StartAsync(manual: true).ConfigureAwait(true);
+                break;
+            case "evaluation-status":
+                break;
             case "close":
                 Close();
                 break;
@@ -78,6 +90,7 @@ public partial class MainForm
         ShutdownStarted = _shutdownStarted,
         Status = _statusDetail,
         Gps = _sensorSourceFactory?.GpsDiagnostic,
+        Evaluation = _evaluation?.Status,
         Quiz = _roadQuizDialog is { IsDisposed: false } quiz ? quiz.GetAutomationState() : null
     };
 }
