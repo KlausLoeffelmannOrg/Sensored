@@ -92,6 +92,10 @@ public partial class MainForm
             _displayedGpsFresh ? _gpsMotionTracker.Latest.ReceiverSpeedMetersPerSecond : double.NaN);
         _rawStatusLabel.ToolTipText = _rawStatusLabel.Text;
         _imuRateLabel.Available = !stopping;
+        if (stopping)
+        {
+            _evaluationStatusButton.Available = false;
+        }
         _imuRateLabel.Text = _bluetoothDiscoveryStatus ?? BluetoothSensorsStatus;
         _imuRateLabel.ToolTipText = _imuRateLabel.Text;
         _imuRateLabel.ForeColor = StatusColor(
@@ -136,6 +140,8 @@ public partial class MainForm
             }
         }
 
+        FitEvaluationStatusWidth(rowHeight);
+
         int remaining = _statusStrip.DisplayRectangle.Width - _lastExceptionButton.Margin.Horizontal;
         foreach (ToolStripItem item in _statusStrip.Items)
         {
@@ -179,6 +185,26 @@ public partial class MainForm
         if (_lastExceptionButton.Size != exceptionSize)
         {
             _lastExceptionButton.Size = exceptionSize;
+        }
+    }
+
+    private void FitEvaluationStatusWidth(int rowHeight)
+    {
+        if (!_evaluationStatusButton.Available)
+        {
+            return;
+        }
+
+        int textWidth = TextRenderer.MeasureText(
+            _evaluationStatusButton.Text,
+            _evaluationStatusButton.Font).Width;
+        int desired = textWidth + _evaluationStatusButton.Font.Height
+            + _evaluationStatusButton.Padding.Horizontal + LogicalToDeviceUnits(12);
+        int cap = Math.Min(LogicalToDeviceUnits(200), Math.Max(0, _statusStrip.Width / 4));
+        Size size = new(Math.Min(desired, cap), rowHeight - _evaluationStatusButton.Margin.Vertical);
+        if (_evaluationStatusButton.Size != size)
+        {
+            _evaluationStatusButton.Size = size;
         }
     }
 

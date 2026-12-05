@@ -171,6 +171,7 @@ namespace Sensored
             InitializeSensorSourcePresentation();
             _toolStrip.CarMode = true;
             SetupReplayStatus();
+            SetupEvaluationStatus();
             SetupBottomArea();
             _lastExceptionButton.Click += OnLastExceptionCommand;
             _statusStrip.SizeChanged += OnStatusStripSizeChanged;
