@@ -140,13 +140,12 @@ public partial class MainForm
             }
         }
 
-        FitEvaluationStatusWidth(rowHeight);
-
         int remaining = _statusStrip.DisplayRectangle.Width - _lastExceptionButton.Margin.Horizontal;
         foreach (ToolStripItem item in _statusStrip.Items)
         {
             if (item.Available && item != _lastExceptionButton
                 && item != _gpsRateLabel && item != _obdStatusLabel && item != _rawStatusLabel
+                && item != _evaluationStatusButton
                 && item is not ToolStripStatusLabel { Spring: true })
             {
                 remaining -= item.Width + item.Margin.Horizontal;
@@ -155,12 +154,15 @@ public partial class MainForm
 
         Size preferred = _lastExceptionButton.GetPreferredSize(Size.Empty);
         int exceptionWidth = Math.Min(preferred.Width, LogicalToDeviceUnits(120));
-        int contentBudget = Math.Max(0, remaining - exceptionWidth
+        int room = Math.Max(0, remaining - exceptionWidth
             - (_gpsRateLabel.Available ? _gpsRateLabel.Margin.Horizontal : 0)
             - (_obdStatusLabel.Available ? _obdStatusLabel.Margin.Horizontal : 0)
             - (_rawStatusLabel.Available ? _rawStatusLabel.Margin.Horizontal : 0));
         int gpsDesired = _gpsRateLabel.Available ? MeasureStatusTextWidth(_gpsRateLabel) : 0;
         int obdDesired = _obdStatusLabel.Available ? MeasureStatusTextWidth(_obdStatusLabel) : 0;
+        int evaluationWidth = EvaluationStatusWidth(rowHeight, room, gpsDesired, obdDesired);
+        int contentBudget = Math.Max(0, room - evaluationWidth
+            - (evaluationWidth > 0 ? _evaluationStatusButton.Margin.Horizontal : 0));
         int identityBudget = Math.Min(gpsDesired + obdDesired, contentBudget);
         int gpsWidth = Math.Min(gpsDesired, Math.Max(identityBudget - obdDesired, identityBudget / 2));
         int obdWidth = Math.Min(obdDesired, identityBudget - gpsWidth);
@@ -188,11 +190,11 @@ public partial class MainForm
         }
     }
 
-    private void FitEvaluationStatusWidth(int rowHeight)
+    private int EvaluationStatusWidth(int rowHeight, int room, int gpsDesired, int obdDesired)
     {
         if (!_evaluationStatusButton.Available)
         {
-            return;
+            return 0;
         }
 
         int textWidth = TextRenderer.MeasureText(
@@ -201,11 +203,15 @@ public partial class MainForm
         int desired = textWidth + _evaluationStatusButton.Font.Height
             + _evaluationStatusButton.Padding.Horizontal + LogicalToDeviceUnits(12);
         int cap = Math.Min(LogicalToDeviceUnits(200), Math.Max(0, _statusStrip.Width / 4));
-        Size size = new(Math.Min(desired, cap), rowHeight - _evaluationStatusButton.Margin.Vertical);
+        int surplus = room - gpsDesired - obdDesired - _evaluationStatusButton.Margin.Horizontal;
+        int width = Math.Min(Math.Min(desired, cap), Math.Max(0, surplus));
+        Size size = new(width, rowHeight - _evaluationStatusButton.Margin.Vertical);
         if (_evaluationStatusButton.Size != size)
         {
             _evaluationStatusButton.Size = size;
         }
+
+        return width;
     }
 
     private static int MeasureStatusTextWidth(ToolStripStatusLabel label)
