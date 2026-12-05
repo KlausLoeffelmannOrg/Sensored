@@ -1,4 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.WinForms;
 using WarpToolkit.WinForms.AppServices.ServiceExtensions;
 using WarpToolkit.Sensors;
@@ -11,6 +11,12 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (EvaluationWorkerOptions.TryParse(args, out EvaluationWorkerOptions? worker))
+        {
+            Environment.ExitCode = worker is null ? 2 : EvaluationWorkerHost.Run(worker);
+            return;
+        }
+
         CrashGuard crashGuard = CrashGuard.Install();
 
         try
