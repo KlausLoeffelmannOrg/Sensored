@@ -1230,6 +1230,7 @@ public partial class MainForm
             BluetoothSensorsAvailable,
             ReadSensorReferenceSample,
             ReportBluetoothDiscoveryStatus);
+        dialog.EvaluationStatusRequested += (_, _) => ShowEvaluationStatus();
 
         DialogResult result = dialog.ShowDialog(this);
         _bluetoothDiscoveryStatus = null;
