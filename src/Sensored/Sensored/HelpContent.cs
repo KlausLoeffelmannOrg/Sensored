@@ -1,4 +1,4 @@
-namespace Sensored;
+﻿namespace Sensored;
 
 /// <summary>
 ///  Provides offline, location-free help documents for the sensor dashboard.
@@ -62,7 +62,7 @@ internal static class HelpContent
 
         **Disregard Last** retracts your previous answer. The arrows select a pause of **1..20 minutes**; **Pause** dismisses the current question without stopping sensing. **End Quizz** ends learning. Questions expire after ten seconds. Tapping the quiz StatusStrip opens a larger source-evidence table and discards the question as stale.
 
-        Confidence is an experimental rule score, not calibrated accuracy. Motion alone cannot establish road grade, a stop sign versus a traffic light, reverse, parking intent or highway entry/exit. These conditions remain unguessed without independent evidence. Answers and frozen sensor examples are saved locally under **WARP\Sensored\RoadLearning\quiz-v1** in LocalAppData; undo preserves an explicit retraction. This is data collection, not online training. Quiz labels never change fusion calibration or physical support. **Fusion setup** and Tools/Options calibration remain available.
+        Confidence is an experimental rule score, not measured accuracy. Background evaluation can adjust the score and prompt timing for the next quiz. Motion alone cannot establish road grade, a stop sign versus a traffic light, reverse, parking intent or highway entry/exit. These conditions remain unguessed without independent evidence. Answers and frozen sensor examples are saved locally under **WARP\Sensored\RoadLearning\quiz-v1** in LocalAppData; undo preserves an explicit retraction. There is no online training during a drive. Quiz labels never change fusion calibration or physical support. **Fusion setup** and Tools/Options calibration remain available.
 
         ## Map privacy
 
@@ -120,6 +120,14 @@ internal static class HelpContent
         - **Gaps / published**: missing subscription sequence entries versus the count of readings published by the sensor service. A gap can indicate a slow consumer, not a GPS fix.
         - **Recording finalizing**: waiting for the file to finish safely. **Recording incomplete**: recording did not finalize cleanly. **Cleanup incomplete**: sensor or receiver cleanup still needs attention.
         - **Replay transport**: play, stop/reset, seek, pause, and timeline controls act on recorded data only; their elapsed times do not describe a live GPS link.
+
+        ## Background evaluation of recordings
+
+        Right-click **Learning** in the status strip and choose **Evaluate recordings now**, or click **Learning** to open the status dialog and choose **Evaluate now**. The dialog shows recording progress, errors and the latest model. Pausing keeps the current position; cancelling or closing the app keeps completed checkpoints for the next run.
+
+        **Tools → Options → Learning** lets you enable automatic evaluation, set the idle delay and AC power requirement, limit CPU use, and choose Idle or Below normal priority. Manual and automatic evaluation both pause during live acquisition or replay. Evaluation runs locally in a separate worker; its checkpoints and published model are under **WARP\Sensored\Learning\v1** in LocalAppData.
+
+        With **Apply learned results to live fusion and road quiz** enabled, the next live drive can hold the horizon and gravity-compensated acceleration beyond the approximately 23-second baseline when a vehicle mount and an applicable drift model are available. The next road quiz can adjust confidence and wait longer before asking frequently rejected questions. The model does not learn a mount, store gravity or sensor bias, or change replay.
 
         ## Map status and privacy
 

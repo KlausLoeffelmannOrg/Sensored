@@ -128,9 +128,10 @@ Only a passenger may interact while moving. Calibration in Tools/Options and the
 **Fusion setup** toolbar command are unchanged.
 
 The modeless, large-text window collects a rolling 30-second context. A different
-condition must remain the candidate for two seconds before it is asked; a changed
-level alone does not repeat the last asked condition. Tap **Level 1..5** to confirm
-the named condition with your subjective severity, or **0 - Wrong assessment** to
+condition must remain the candidate for two seconds before it is asked, or four
+seconds if the learned model has enough evidence that the rule is often rejected.
+A changed level alone does not repeat the last asked condition. Tap **Level 1..5**
+to confirm the named condition with your subjective severity, or **0 - Wrong assessment** to
 reject only that condition. There is no default answer. Questions expire after ten
 seconds; silence, dismissal and pauses never produce labels.
 
@@ -144,9 +145,10 @@ The StatusStrip exposes GPS speed/acceleration, vehicle speed/acceleration/RPM,
 internal accelerometer/gyroscope and Bluetooth accelerometer/gyroscope evidence.
 Tap any field for a larger table; this discards the question before opening the
 table and cannot create an answer. Missing/stale sources contribute nothing.
-Reported percentages are **experimental rule scores/evidence shares, not
-calibrated probabilities or independent gains in accuracy**. RPM, gyro and
-supported body pitch are retained as context, not assumed to establish a class.
+Confidence is an experimental rule score, adjusted by the learned model when
+enabled. Neither confidence nor evidence shares are measured probabilities or
+independent gains in accuracy. RPM, gyro and supported body pitch are retained as
+context, not assumed to establish a class.
 
 GPS acquisition probes available serial NMEA receivers if the configured port is
 missing, and uses the tablet's Windows location provider while serial fixes are
@@ -214,7 +216,10 @@ promotion. Adjacent overlapping windows must not straddle train/test splits.
 Compare false prompts at matched coverage and check probability calibration
 before describing a score as agreement probability.
 
-There is **no online training or learned model yet**.
+There is **no online training during a drive**. [Background evaluation of
+recordings](#background-evaluation-of-recordings) publishes an offline model that
+can adjust confidence and prompt timing in the next quiz session. It does not
+retrain the classifier or use answers as physical calibration.
 
 **Training-readiness reminder.** When a quiz session ends, all saved answers are
 scanned (off the UI thread) and a summary appears only if the session was
@@ -230,6 +235,77 @@ but not used.
 Quiz labels never change
 gravity, sensor weights, mounting or physical support. Even a future restrictive
 fusion veto needs independent replay validation; labels alone cannot justify it.
+
+### Background evaluation of recordings
+
+Sensored can evaluate finalized recordings locally, without playing them on the
+dashboard. Right-click **Learning** in the status strip and choose **Evaluate
+recordings now**, or click **Learning** and choose **Evaluate now** in the status
+dialog. The dialog shows progress, per-recording results and errors, and the
+latest model. **Pause** preserves the current position; **Cancel** stops the
+current run without discarding committed progress.
+
+For automation, stop the live session first, then submit an `evaluate-now`
+action using the run directory's `command.json` protocol (a new `Id` and
+`"Action": "evaluate-now"`). Read `State.Evaluation` in the run's `status.json`
+to follow progress. `evaluation-status` is also accepted as an automation action.
+
+In **Tools → Options → Learning**, automatic evaluation is off by default.
+When enabled, it starts after the configured idle delay (1–120 minutes,
+default 5), with AC power required by default. Both manual and automatic
+evaluation pause during live acquisition or replay. The AC requirement applies
+only to automatic runs. The page also sets CPU throttle (5–100%, default 25%),
+process priority (Idle by default, or Below normal), and **Apply learned results
+to live fusion and road quiz** (on by default). Turning off that last option does
+not stop evaluation. **Open status…** opens the same status dialog, where
+throttle and priority can also be changed for the running worker.
+
+`Sensored.exe --evaluation-worker` runs in a separate, headless process, at the
+selected priority and with a configurable work/sleep duty cycle. The app talks
+to it using newline-delimited JSON-RPC 2.0 over a local named pipe. There is one
+worker per evaluation data root; it exits when its parent exits.
+
+Evaluation files are stored under `%LocalAppData%\WARP\Sensored\Learning\v1\`
+(`learning\` inside the run directory in automation mode):
+
+| File or directory | Purpose |
+|---|---|
+| `ledger.json` and `ledger.json.bak` | Work queue, progress, and completed or failed recordings |
+| `status.json` | Latest worker status, readable while the worker is off |
+| `journal.jsonl` | Flushed record of starts, checkpoints, recovery, and publication |
+| `checkpoints\<recording>.json` | Restore point for the last completed chunk |
+| `results\<recording>.json` | Completed evidence, retained even if the source recording is deleted |
+| `artifacts\learned-model.json` and `.bak` | Published model and previous generation |
+| `worker.log` | Worker diagnostics when needed |
+
+A chunk contains five consecutive recording parts by default. Each completed
+chunk gets an atomic checkpoint. If the worker is killed or the app closes,
+the next run resumes at the last committed checkpoint and reprocesses only
+uncommitted work. A changed recording fingerprint invalidates its old
+checkpoint. Incomplete recordings are not evaluated. If both ledger copies
+are unreadable, completed results and a fresh scan rebuild the queue.
+
+- **Gravity and horizon:** The worker compares gyro-propagated tilt against the
+  next supported stop. With enough evidence from multiple recordings, it can
+  publish a lower drift bound. On the next live drive, with a configured vehicle
+  mount, the engine can keep attitude and gravity-compensated acceleration
+  available beyond the roughly 23-second baseline. It still needs a supported
+  stop to anchor gravity; motion, missing gyro or discontinuities can shorten or
+  end support. The learned hold is not a guaranteed duration.
+- **Road quiz:** The worker combines sustained detections from raw recordings
+  with non-retracted quiz answers. Confirmations and rejections adjust the rule's
+  confidence. Rules with at least ten answers and at least half rejected require
+  a four-second candidate hold instead of two. The next quiz uses the new model;
+  adjusted confidence is not a measured probability or road truth.
+
+The model never persists a gravity vector, mounting calibration, accelerometer
+bias, or per-stop gyro bias. It does not change dashboard replay or the
+**Route sections** classifier. Evaluation treats the archive as one device
+profile. It reads raw IMU, GPS, and OBD2 envelopes when present, not the
+`obd-inputs.csv` companion. Road evaluation has no fused pitch and uses the
+rules' GPS fallbacks where available. Each chunk needs 30 seconds of context
+before road detections can begin; gravity legs longer than ten minutes are
+ignored. Processing and model storage stay local.
 
 ### Local UI automation
 
@@ -403,11 +479,14 @@ at its exact canonical input boundary. Replay restores those commands rather
 than running a wall-clock background learner; older recordings remain unchanged.
 Keep this companion with the recording to reproduce conditional moving renewal.
 
-There is **no 30 km/h cutoff**. Without renewal, the default gyro error bound grows
-from 1 to 5 degrees in roughly 23 seconds even at zero measured rotation; turns
-can exhaust it sooner. Without qualified OBD evidence, the engine deliberately
-remains unavailable until a new supported reference exists. Pattern fusion does
-not calculate a statistical confidence or a cumulative driving/learning score:
+There is **no 30 km/h cutoff**. Without renewal, the baseline gyro error bound
+grows from 1 to 5 degrees in roughly 23 seconds, even at zero measured rotation;
+turns can exhaust it sooner. A live session with a vehicle mount and an
+applicable [learned drift bound](#background-evaluation-of-recordings) can
+continue to display attitude and acceleration after the baseline expires. If
+neither the learned hold nor qualified OBD renewal supports the estimate, the
+instruments remain unavailable until a new supported reference exists. Pattern
+fusion does not calculate a statistical confidence or a cumulative driving/learning score:
 telemetry shows the conditional tilt bound, and the horizon omits an unquantified
 percentage rather than displaying a misleading permanent 0%.
 
