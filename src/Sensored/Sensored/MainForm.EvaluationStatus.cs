@@ -25,7 +25,30 @@ public partial class MainForm
     /// </summary>
     internal event EventHandler? EvaluationStatusOpenRequested;
 
-    partial void ShowEvaluationStatus();
+    private void ShowEvaluationStatus()
+    {
+        Form owner = Application.OpenForms.OfType<Form>().LastOrDefault(dialog => dialog is OptionsDialog && dialog.Visible)
+            ?? this;
+        EvaluationStatusDialog.ShowFor(owner, _evaluation);
+        if (owner is OptionsDialog)
+        {
+            owner.FormClosed -= OnEvaluationStatusOwnerClosed;
+            owner.FormClosed += OnEvaluationStatusOwnerClosed;
+        }
+    }
+
+    private void OnEvaluationStatusOwnerClosed(object? sender, FormClosedEventArgs e)
+    {
+        if (sender is Form owner)
+        {
+            owner.FormClosed -= OnEvaluationStatusOwnerClosed;
+        }
+
+        if (!IsDisposed)
+        {
+            EvaluationStatusDialog.ReassignOwner(this);
+        }
+    }
 
     private void SetupEvaluationStatus()
     {
