@@ -10,13 +10,14 @@ diagnostic software, not a safety-critical driving instrument.
 Requires Windows and the .NET 11 SDK with WinForms support. From the repository root:
 
 ```powershell
-.\build.cmd -mode project
+.\build.cmd -source
 dotnet run --project src\FusionGauges\WinFormsFusionGauges.WinFormsApp -p:UsePackageDependency=false
 ```
 
-The root `Sensored.Dev.slnx` groups source ProjectReferences under `WARP`.
-Use `Sensored.slnx` (or `.\build.cmd` without `-mode project`) for WARP NuGet
-dependencies instead. Both solutions include Sensored and both app test suites.
+The root `Sensored.Dev.slnx` groups source ProjectReferences under `WARP`, including
+the split `WarpToolkit.WinForms.DirectX.CommonControls` assembly. Use `Sensored.slnx`
+(or `.\build.cmd -packages`) only after matching WARP NuGet packages have been
+published. Both solutions include Sensored and both app test suites.
 
 ## Investigating additional OBD adapters
 

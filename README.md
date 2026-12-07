@@ -11,23 +11,24 @@ Requires Windows 11 (build 22000+) and the .NET 11 SDK with Windows Forms suppor
 
 | Solution | WARP dependencies |
 | --- | --- |
-| `Sensored.slnx` | Pinned NuGet packages; no WARP checkout required |
-| `Sensored.Dev.slnx` | Project references to `..\WARP\src` |
+| `Sensored.slnx` | Published NuGet packages; no WARP checkout required |
+| `Sensored.Dev.slnx` | Project references to `..\git-refs\Sensored\WARP\src` |
 
 Both solutions group the apps and their tests under **App**. The development solution's
-**WARP** folder contains the library dependency graph; it is empty in the NuGet solution.
-Opening the development solution selects project mode automatically. Building an individual
-project defaults to packages; pass `-p:UsePackageDependency=false` to use WARP sources.
+**WARP** folders contain the complete library dependency graph, including
+`WarpToolkit.WinForms.DirectX.CommonControls`; they are empty in the NuGet solution.
+Opening the development solution selects source mode automatically. Building an individual
+project defaults to source mode when the dedicated WARP clone exists; pass
+`-p:UsePackageDependency=true` to force published packages.
 `WarpRoot` can override the source location for individual projects or the app-only solution;
-the development solution's visible library entries require the sibling layout.
+the development solution's visible library entries require the dedicated clone layout.
 
-The package version is pinned centrally by `WarpPackageVersion` in `Directory.Build.props`.
 **Package release prerequisite:** the current apps require APIs newer than the latest
-published WARP packages (`0.9.852-preview.g888af68ad8`). The pin identifies the WARP
-`e4bd1a23` source snapshot. NuGet mode requires matching packages to be published
-or packed locally and restored from a local feed; it never silently falls back to sources.
-Until that release is available, use `.\build.cmd -mode project`.
-`NuGet.config` uses the public Microsoft NuGet mirror and .NET feeds, matching WARP.
+published WARP packages (`0.9.852-preview.g888af68ad8`). NuGet mode requires matching
+packages to be published or packed locally and restored from a local feed; it never silently
+falls back to sources. Until that release is available, open `Sensored.Dev.slnx` or use
+`.\build.cmd -source`.
+`nuget.config` uses the public Microsoft NuGet mirror and .NET feeds, matching WARP.
 
 ## Build
 
