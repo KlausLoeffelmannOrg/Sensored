@@ -146,6 +146,10 @@ App build (WARP via git-refs clone or NuGet; settings in eng\build.settings.psd1
   build -publish [-c r] [-platform x64|arm64|all] [-output dir]
                                      Self-contained publish per RID into
                                      <dir>\<Configuration>\win-<arch> (default artifacts\publish)
+                                     Always prefers the project-referenced WARP
+                                     source when the dedicated clone exists, even
+                                     with -packages/-mode package; pass -warpVersion
+                                     to force a pinned package publish instead.
   build -msix [-channel Development|Store|Download] [-version 1.2.3.0]
              [-platform x64|arm64|all] [-certificateThumbprint t] [-output dir]
                                      Create/update the MSIX bundle (always Release)
@@ -329,6 +333,16 @@ function Invoke-Build([hashtable]$Options) {
         throw "Solution/project not found: $solution"
     }
 
+    $publishUsePackages = $usePackages
+    if ($Options.Publish -and $usePackages -eq 'true' -and -not $Options.WarpVersion) {
+        $warpRoot = (Get-ProjectProperties $appProject @('WarpRoot')).WarpRoot
+        $warpSourceAvailable = $warpRoot -and (Test-Path -LiteralPath (Join-Path $warpRoot 'src\WarpToolkit.Sensors\WarpToolkit.Sensors.csproj') -PathType Leaf)
+        if ($warpSourceAvailable) {
+            Write-Host "Publish prefers the project-referenced WARP source because the dedicated clone exists; ignoring -packages for -publish. Pass -warpVersion to force a pinned package publish." -ForegroundColor Yellow
+            $publishUsePackages = 'false'
+        }
+    }
+
     $native = Get-NativeArchitecture
     $platform = if ($Options.Platform) { $Options.Platform } else { $native }
     $architectures = if ($platform -eq 'all') { @('x64', 'arm64') } else { @($platform) }
@@ -403,7 +417,7 @@ function Invoke-Build([hashtable]$Options) {
                 $rid = "win-$architecture"
                 $destination = Join-Path $outputRoot "$($Options.Configuration)\$rid"
                 $properties = @(
-                    "-p:Configuration=$($Options.Configuration)", "-p:UsePackageDependency=$usePackages",
+                    "-p:Configuration=$($Options.Configuration)", "-p:UsePackageDependency=$publishUsePackages",
                     "-p:WarpBuildArchitecture=$architecture", '-p:GenerateApiDocs=false'
                 )
                 if ($Options.WarpVersion) { $properties += "-p:WarpToolkitVersion=$($Options.WarpVersion)" }

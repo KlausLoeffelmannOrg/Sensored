@@ -29,6 +29,7 @@
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.Windows.Sensors\WarpToolkit.Windows.Sensors.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.AppServices\WarpToolkit.WinForms.AppServices.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.DirectX\WarpToolkit.WinForms.DirectX.csproj" />
+    <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.DirectX.CommonControls\WarpToolkit.WinForms.DirectX.CommonControls.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.Drawing\WarpToolkit.WinForms.Drawing.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.Extensions\WarpToolkit.WinForms.Extensions.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.Sensors.DirectX\WarpToolkit.WinForms.Sensors.DirectX.csproj" />
