@@ -1,0 +1,14 @@
+<Project>
+  <Target Name="ValidateWarpReferenceMode" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(UsePackageDependency)' != 'true' and '$(UsePackageDependency)' != 'false'"
+           Text="UsePackageDependency must be true or false." />
+    <Error Condition="'$(UsePackageDependency)' == 'false' and '@(WarpSourceProject)' != '' and !Exists('%(WarpSourceProject.Identity)')"
+           Text="Source mode requires %(WarpSourceProject.Identity). Run Initialize-WarpSource.cmd, set WarpRoot, or use -p:UsePackageDependency=true." />
+  </Target>
+
+  <Target Name="WarnWarpSourceNotInitialized"
+          BeforeTargets="PrepareForBuild"
+          Condition="'$(WarpRootFromDefaults)' == 'true' and '$(MSBuildProjectName)' == '__APP__' and !Exists('$(WarpRefsRoot)src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj')">
+    <Warning Text="The repository-dedicated WARP clone $(WarpRefsRoot) is missing, so this build uses $(WarpReferenceMode) mode. Run src\__APP__\Initialize-WarpSource.cmd once to create it." />
+  </Target>
+</Project>

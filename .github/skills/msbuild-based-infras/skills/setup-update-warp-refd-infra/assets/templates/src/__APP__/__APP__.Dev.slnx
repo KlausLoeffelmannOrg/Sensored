@@ -1,0 +1,15 @@
+<Solution>
+  <Project Path="__APPPROJECTDIR__\__APP__.csproj" />
+  <Project Path="__APP__.Tests\__APP__.Tests.csproj" />
+  <Folder Name="/Packaging/">
+    <File Path="Packaging\README.md" />
+    <File Path="Packaging\PackageConfig.json" />
+    <File Path="Packaging\AppxManifest.xml.template" />
+    <File Path="Packaging\Build-Package.ps1" />
+  </Folder>
+  <!-- Every WARP project in the transitive WarpSourceProject closure, from the dedicated clone. -->
+  <Folder Name="/WARP/">
+    <Project Path="..\..\..\git-refs\__REPO__\WARP\src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj" />
+    <Project Path="..\..\..\git-refs\__REPO__\WARP\src\WarpToolkit.WinForms.AppServices\WarpToolkit.WinForms.AppServices.csproj" />
+  </Folder>
+</Solution>
