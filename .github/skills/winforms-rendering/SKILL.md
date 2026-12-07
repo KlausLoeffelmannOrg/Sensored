@@ -1,15 +1,16 @@
 ---
 name: winforms-rendering
 description: >-
-  USE FOR: WinForms GDI and GDI+ painting, text measurement, double buffering,
-  flicker, DPI-aware strokes, and dark-mode colors. DO NOT USE FOR: layout
-  containers, Designer serialization, or creating GPU, Direct2D, or WebView
-  devices. Those stay off the design-time path.
+  Use for WinForms GDI/GDI+ custom or owner-drawn painting: OnPaint and
+  Graphics work, shapes and text measurement/rendering, double buffering and
+  flicker or artifact troubleshooting, performance optimization, DPI-aware and
+  .NET 9+ dark-mode rendering, and correct disposal or caching of graphics,
+  pens, brushes, fonts, images, and related resources.
 ---
 
-# WinForms rendering
+# WinForms Custom Rendering Guide
 
-Paint in `OnPaint`. Match the measure API to the draw API. Do not create a device, swap chain, or `CreateGraphics` surface while the Designer is constructing the control.
+Custom rendering in WinForms enables complete control over how controls paint themselves, from simple borders to complex visualizations using GDI+ (modern, object-oriented) and GDI (legacy, performance-optimized).
 
 ## Designer baseline
 
@@ -33,8 +34,12 @@ Paint in `OnPaint`. Match the measure API to the draw API. Do not create a devic
 - Dark mode: prefer `SystemColors`. Named `ControlDark` is not unconditionally dark. Fixed palettes switch on `Application.IsDarkModeEnabled` at runtime, not in `InitializeComponent`.
 - High Contrast must stay usable. Do not replace system colors with a fixed palette there.
 
+**GDI (TextRenderer class):**
 Quality-mode names, offscreen buffers, and cache disposal: [references/rendering-rules.md](references/rendering-rules.md). Matched measurement samples: [references/painting-examples.md](references/painting-examples.md).
 
+- Legacy API, performance-optimized for text
+- Matches system text rendering exactly
+- Use for: Large amounts of text, UI consistency
 ## Validation
 
 1. Scroll and resize without flicker or leftover pixels.

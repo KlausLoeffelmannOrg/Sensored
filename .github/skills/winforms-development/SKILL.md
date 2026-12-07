@@ -1,51 +1,550 @@
 ---
 name: winforms-development
 description: >-
-  USE FOR: creating or maintaining a .NET WinForms application or control
-  library, including project setup, startup, Designer-compatible organization,
-  and C#/VB conventions. DO NOT USE FOR: Designer serialization details,
-  binding, MVVM, rendering, high-DPI layout, or packaging. Those have owners.
+  Use as the broad guide for creating or maintaining .NET WinForms
+  applications and control libraries, including solution and project setup,
+  Forms and UserControls, Designer-compatible organization, modern C#/VB
+  conventions, and modernization of legacy WinForms or VB6 applications. Use
+  the dedicated designer-code, databinding, MVVM, rendering, or high-DPI layout
+  skills for those specialized concerns.
 ---
 
-# WinForms development
+# WinForms Development Guide
 
-Modern WinForms keeps Designer serialization and application code apart. Inspect the existing target, language, and startup before changing them.
+Modern .NET WinForms development for Designer-compatible applications with proper separation of concerns between Designer-generated code and application logic.
 
-## Designer baseline
+## Related Skills
 
-- Every application Form, modal dialog, and UserControl is `partial` with `.Designer.cs` or `.Designer.vb`.
-- The designer partial owns declarative instance `InitializeComponent` and the single generated `Dispose(bool)`.
-- The parameterless constructor is the design-time path. Safe lightweight event hookup may follow `InitializeComponent`. No services, IO, async, GPU/WebView/map devices, or hidden chrome on that path.
-- Runtime constructors chain `: this()`.
-- Serialization rules: [winforms-designer-code](../winforms-designer-code/SKILL.md).
+For specialized topics, see:
 
-## Startup
+- **winforms-designer-code** - Designer file rules and InitializeComponent patterns
+- **winforms-databinding** - Data binding patterns and BindingSource usage
+- **winforms-mvvm** - MVVM pattern implementation in WinForms
+- **winforms-rendering** - Custom painting and GDI/GDI+ rendering
+- **winforms-high-dpi-fluent-layout** - High-DPI fluent layout and DPI-aware design
+- **ergonomic-usability-principles** - Domain-specific task usability, safe right-click command context, and per-lead-screen layout persistence
 
-New C# SDK apps call `ApplicationConfiguration.Initialize()` once. That already applies `ApplicationHighDpiMode`. Do not call `SetHighDpiMode` afterward. New projects set `PerMonitorV2` in the project file unless the project already chose another mode. `Application.SetColorMode` is a .NET 9+ call before `Application.Run`, not a second DPI call.
+## New Project Setup
 
-Application Framework VB apps set `e.HighDpiMode` and `e.ColorMode` in the existing `ApplyApplicationDefaults` handler and do not get `Program.vb`. A WARP-hosted VB app (`WinFormsApplicationBuilder`) is the exception: it ships `Program.vb` with `<StartupObject>Sub Main</StartupObject>` and the Application Framework off, because `WinFormsApplication.Run` calls `Application.Run`. Do not delete that file to match the classic contract, and do not add `Program.vb` to a classic Application Framework app.
+### Framework Requirements
 
-Exact project and startup fragments: [references/project-setup.md](references/project-setup.md). Language and migration notes: [references/conventions.md](references/conventions.md).
+**Minimum Versions:**
 
-## What stays here
+- .NET 8+ (required for MVVM features)
+- .NET 9+ (recommended for DarkMode support)
+- .NET 10+ (latest features)
 
-- Enable nullable and implicit usings for new SDK projects. Do not push those features into generated designer files.
-- Document public, internal, and protected APIs the repository already documents. Do not add comments that repeat the code.
-- `Items => new List<T>()` allocates on every get. `Items { get; } = new()` keeps one instance. Do not swap those shapes blindly.
-- Async UI work belongs to [winforms-async-apis](../winforms-async-apis/SKILL.md). An `async void` event handler only awaits a `Task` method and observes exceptions. Do not treat `Application.ThreadException` as the normal error path.
-- Dark mode uses `SystemColors` first. Absolute colors need an explicit theme branch. `SystemColors.ControlDark` is not "always dark" under dark mode.
-- .NET 10 typed clipboard and `Form.ScreenCaptureMode` are explicit feature choices, not defaults to sprinkle into every app.
+### Project Configuration
 
-## Related owners
+**Basic project file (.csproj):**
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
+```
 
-- Designer files: [winforms-designer-code](../winforms-designer-code/SKILL.md)
-- Layout: [winforms-high-dpi-fluent-layout](../winforms-high-dpi-fluent-layout/SKILL.md)
-- Binding: [winforms-databinding](../winforms-databinding/SKILL.md)
-- MVVM, only when requested: [winforms-mvvm](../winforms-mvvm/SKILL.md)
-- Rendering: [winforms-rendering](../winforms-rendering/SKILL.md)
+**Windows API Projection (for Windows-specific features):**
 
-## Validation
+Only use for Windows-specific projects (NOT class libraries or analyzers):
 
-1. Startup sets DPI once, through the project property or the VB defaults event, not through a second `SetHighDpiMode`.
-2. New Forms follow the designer baseline.
-3. Framework and package upgrades are explicit. Report the build command separately from a Designer round-trip.
+```xml
+<!-- .NET 9 -->
+<TargetFramework>net9.0-windows10.0.22000.0</TargetFramework>
+
+<!-- .NET 10 -->
+<TargetFramework>net10.0-windows10.0.22000.0</TargetFramework>
+```
+
+**NuGet Package References:**
+
+Use well-known, stable packages with latest STABLE major version:
+```xml
+<PackageReference Include="PackageName" Version="[2.*,)" />
+```
+
+### Application Startup Configuration
+
+**C# Program.cs:**
+
+```csharp
+using System;
+using System.Windows.Forms;
+
+namespace MyApp;
+
+static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        ApplicationConfiguration.Initialize();
+        
+        // .NET 9+ - Enable DarkMode support
+        Application.SetColorMode(SystemColorMode.System);
+        
+        // DPI awareness
+        Application.SetHighDpiMode(HighDpiMode.SystemAware);
+        
+        Application.Run(new MainForm());
+    }
+}
+```
+
+**Visual Basic ApplicationEvents.vb:**
+
+VB uses the Application Framework (no Program.vb):
+
+```vb
+Namespace My
+    Partial Friend Class MyApplication
+        Private Sub MyApplication_ApplyApplicationDefaults(sender As Object, e As ApplyApplicationDefaultsEventArgs) Handles Me.ApplyApplicationDefaults
+            ' .NET 9+ - Enable DarkMode support
+            e.ColorMode = SystemColorMode.System
+            
+            ' Default font
+            e.Font = New Font("Segoe UI", 9.0F)
+            
+            ' DPI awareness
+            e.HighDpiMode = HighDpiMode.SystemAware
+        End Sub
+    End Class
+End Namespace
+```
+
+### Configuration Best Practices
+
+**Do NOT use:**
+
+- ❌ app.config files for DPI settings
+- ❌ manifest files for DPI configuration
+- ❌ Legacy configuration approaches
+
+**Do use:**
+
+- ✅ `Application.SetHighDpiMode()` at startup
+- ✅ `Application.SetColorMode()` for DarkMode (.NET 9+)
+- ✅ Code-based configuration
+
+## Two Code Contexts
+
+WinForms has fundamentally different contexts with different rules:
+
+### Designer Code Context
+
+**Files:** `*.Designer.cs`, `*.Designer.vb`
+**Method:** `InitializeComponent`
+**Language Level:** C# 2.0 features only (.NET 10 and below), C# features up to partial methods (.NET 11+)
+**Purpose:** Serialization format for Designer
+
+**Critical Rules:**
+
+- This is a SERIALIZATION FORMAT, not regular code
+- Designer is a PARSER tool, not a compiler
+- Code represents declarative UI structure
+- Must follow strict patterns for Designer compatibility
+
+See the **winforms-designer-code** skill for complete Designer rules.
+
+### Regular Code Context
+
+**Files:** `*.cs`, `*.vb` (except Designer files)
+**Methods:** Event handlers, business logic, custom methods
+**Language Level:** Modern C# 11-14, VB 16+
+**Purpose:** Application logic and behavior
+
+**Use ALL modern language features:**
+
+- Nullable reference types
+- Pattern matching
+- Switch expressions
+- Record types
+- Global usings
+- File-scoped namespaces
+- Target-typed new
+- And more
+
+## Modern C# Conventions
+
+Apply ONLY to regular code files, NEVER in Designer files.
+
+### Type Usage
+
+```csharp
+// ✅ Use primitive type names
+int count;
+string name;
+bool isValid;
+
+// ❌ Don't use CLR type names
+Int32 count;
+String name;
+Boolean isValid;
+```
+
+### Object Instantiation
+
+```csharp
+// ✅ Target-typed new
+Button button = new();
+List<string> items = [];
+
+// ❌ Verbose
+Button button = new Button();
+List<string> items = new List<string>();
+```
+
+### var Usage
+
+```csharp
+// ✅ Use var for obvious or very long types
+var items = new List<string>();
+var lookup = GetComplexDictionaryType();
+
+// ❌ Don't use var for primitives
+int count = 10;        // Not: var count = 10;
+string name = "John";  // Not: var name = "John";
+```
+
+### Nullable Event Handlers
+
+```csharp
+// ✅ Modern pattern
+private void Button_Click(object? sender, EventArgs e)
+{
+    // sender can be null
+}
+```
+
+### Argument Validation
+
+```csharp
+// ✅ .NET 8+ throw helpers
+public void Process(Control control)
+{
+    ArgumentNullException.ThrowIfNull(control);
+    // Process control
+}
+
+// ❌ Old pattern
+public void Process(Control control)
+{
+    if (control == null)
+        throw new ArgumentNullException(nameof(control));
+}
+```
+
+### Property Patterns (CRITICAL)
+
+**Understand memory implications:**
+
+```csharp
+// ❌ MEMORY LEAK - Creates new instance on EVERY access!
+public List<string> Items => new List<string>();
+
+// ✅ Cached - Created once at construction
+public List<string> Items { get; } = new();
+
+// ✅ Lazy initialization - Computed once when needed
+private List<string>? _items;
+public List<string> Items => _items ??= new List<string>();
+```
+
+**NEVER refactor between these patterns without understanding the semantic differences!**
+
+### Raw String Literals
+
+```csharp
+string sql = 
+    """
+    SELECT *
+    FROM Users
+    WHERE Active = 1
+    """;
+```
+
+**Rules:**
+
+- Opening `"""` MUST be on its own line
+- Closing `"""` MUST be on its own line
+- Vertical position defines whitespace trimming
+
+### XML Documentation
+
+**Always include for:**
+
+- `public` scope
+- `internal` scope
+- `protected` scope
+- `private protected` scope
+- `protected internal` scope
+- Interface implementations
+
+**Format:**
+
+```csharp
+/// <summary>
+///  Brief description of the method.
+/// </summary>
+/// <param name="value">Parameter description.</param>
+/// <returns>Return value description.</returns>
+/// <remarks>
+///  <para>
+///   First paragraph of detailed information.
+///  </para>
+///  <para>
+///   Second paragraph of additional details.
+///  </para>
+/// </remarks>
+public int Process(int value)
+{
+    return value * 2;
+}
+```
+
+**Guidelines:**
+
+- Use 1-space indentation
+- Use `<para>` tags for multiple paragraphs
+- Use `<inheritdoc/>` where applicable
+- Include `<exception>` for documented exceptions
+
+## File Structure
+
+### Form/UserControl Organization
+
+**FormName.cs** - Application logic and behavior
+**FormName.Designer.cs** - Designer-generated infrastructure
+
+### C# Conventions
+
+```csharp
+// File-scoped namespace (C# 10+)
+namespace MyApp.Forms;
+
+// Global usings assumed
+// using System;
+// using System.Windows.Forms;
+// using System.Drawing;
+
+public partial class MainForm : Form
+{
+    public MainForm()
+    {
+        InitializeComponent();
+    }
+    
+    // Event handlers with nullable sender
+    private void Button_Click(object? sender, EventArgs e)
+    {
+        // Handle click
+    }
+}
+```
+
+### Visual Basic Conventions
+
+```vb
+' Use App Framework (no Program.vb)
+' Use Friend WithEvents for backing fields
+' Prefer Handles clause over AddHandler
+
+Public Class MainForm
+    ' Use Handles clause for event handlers
+    Private Sub Button_Click(sender As Object, e As EventArgs) Handles btnOK.Click
+        ' Handle click
+    End Sub
+End Class
+```
+
+## Async Patterns (.NET 9+)
+
+### InvokeAsync Overloads
+
+| Scenario | Overload | Example |
+|----------|----------|---------|
+| Sync action | `InvokeAsync(Action)` | Update label text |
+| Async operation | `InvokeAsync(Func<CT, ValueTask>)` | Load and update UI |
+| Sync returns T | `InvokeAsync<T>(Func<T>)` | Get control value |
+| Async returns T | `InvokeAsync<T>(Func<CT, ValueTask<T>>)` | Async with result |
+
+### Fire-and-Forget Trap
+
+```csharp
+// ❌ WRONG - Fire-and-forget
+await InvokeAsync<string>(() => await LoadDataAsync());
+
+// ✅ CORRECT - Properly awaited
+await InvokeAsync<string>(async (ct) => await LoadDataAsync(ct), cancellationToken);
+```
+
+### Exception Handling in Async Event Handlers
+
+**CRITICAL:** Always wrap await in try/catch in async event handlers!
+
+```csharp
+private async void LoadButton_Click(object? sender, EventArgs e)
+{
+    try
+    {
+        await LoadDataAsync();
+    }
+    catch (Exception ex)
+    {
+        MessageBox.Show($"Error: {ex.Message}", "Error", 
+            MessageBoxButtons.OK, MessageBoxIcon.Error);
+    }
+}
+```
+
+**Without try/catch:** Unhandled exceptions will CRASH the application!
+
+## Exception Handling
+
+### Application-Level Handlers
+
+```csharp
+static class Program
+{
+    [STAThread]
+    static void Main()
+    {
+        // Handles exceptions on any thread (cannot prevent termination)
+        AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+        {
+            LogException((Exception)e.ExceptionObject);
+        };
+        
+        // Handles exceptions on UI thread (can prevent crash)
+        Application.ThreadException += (s, e) =>
+        {
+            LogException(e.Exception);
+            MessageBox.Show($"Error: {e.Exception.Message}");
+        };
+        
+        ApplicationConfiguration.Initialize();
+        Application.Run(new MainForm());
+    }
+}
+```
+
+## DarkMode Support (.NET 9+)
+
+### Querying DarkMode Status
+
+```csharp
+bool isDarkMode = Application.IsDarkModeEnabled;
+```
+
+### Color Handling
+
+```csharp
+// ✅ SystemColors adapt automatically
+Color backColor = SystemColors.Window;
+Color textColor = SystemColors.WindowText;
+
+// ⚠️ Custom colors require manual handling
+Color accentColor = Application.IsDarkModeEnabled 
+    ? Color.FromArgb(0, 120, 215)  // Dark mode
+    : Color.Blue;                   // Light mode
+```
+
+**Important:** Only `SystemColors` automatically update for DarkMode. Absolute colors need manual handling.
+
+**Note:** Color names like `SystemColors.ControlDark` imply unconditional darkness, but in DarkMode become complementary (lighter). Treat `ControlDark` like `ControlLight` in DarkMode contexts.
+
+## Best Practices Summary
+
+### DO
+
+✅ Use .NET 8+ for modern WinForms features
+✅ Enable DarkMode with `SystemColorMode.System` (.NET 9+)
+✅ Use modern C# features in regular code
+✅ Follow Designer rules strictly in `.Designer.cs` files
+✅ Wrap async event handlers in try/catch
+✅ Use `SystemColors` for theme compatibility
+✅ Document public APIs with XML comments
+✅ Use target-typed new expressions
+✅ Enable nullable reference types
+✅ Set up proper exception handling
+
+### DON'T
+
+❌ Mix Designer rules with modern C# in InitializeComponent
+❌ Use app.config or manifest files for configuration
+❌ Forget try/catch in async event handlers
+❌ Use absolute colors without DarkMode handling
+❌ Create new instances in property getters
+❌ Ignore memory implications of property patterns
+❌ Use lambdas or modern operators in Designer code
+❌ Skip XML documentation on public APIs
+
+## Project Structure Example
+
+```plaintext
+MySolution/
+├── MyApp.WinForms/          # Main WinForms project
+│   ├── Forms/
+│   │   ├── MainForm.cs
+│   │   └── MainForm.Designer.cs
+│   ├── Controls/            # Custom UserControls
+│   ├── Properties/
+│   │   └── DataSources/     # .datasource files for binding
+│   └── Program.cs
+├── MyApp.ViewModels/        # ViewModels (if using MVVM)
+├── MyApp.Models/            # Domain models
+└── MyApp.Services/          # Business logic
+```
+
+## Migration Checklist
+
+When modernizing legacy WinForms applications:
+
+1. ✅ Update to .NET 8+ (preferably .NET 9 or 10)
+2. ✅ Enable nullable reference types
+3. ✅ Convert to file-scoped namespaces
+4. ✅ Add DarkMode support (.NET 9+)
+5. ✅ Update to modern async patterns
+6. ✅ Add application-level exception handling
+7. ✅ Review and update Designer files (maintain compatibility)
+8. ✅ Add XML documentation
+9. ✅ Update NuGet packages to latest stable
+10. ✅ Test on high DPI displays
+
+## Quick Reference
+
+### Critical Hierarchy
+
+```plaintext
+Designer Compatibility > Code Quality > DRY > Token Efficiency > Length
+```
+
+### Two Contexts Rule
+
+| Context | Files | Language | Rules |
+|---------|-------|----------|-------|
+| Designer | *.Designer.cs | C# 2.0 (≤.NET 10), Modern (.NET 11+) | Serialization format |
+| Regular | *.cs | Modern C# | All features allowed |
+
+### Common Gotchas
+
+1. **Property pattern memory leaks** - `=> new()` creates instances on every access
+2. **Async event handlers** - Must wrap await in try/catch
+3. **DarkMode colors** - Only SystemColors adapt automatically
+4. **Designer compatibility** - Never use modern C# in InitializeComponent
+5. **Fullscreen state** - Initialize variables before first fullscreen call
+
+## Next Steps
+
+For detailed information on specific topics, refer to these specialized skills:
+
+- **Designer Code Rules** → winforms-designer-code
+- **Data Binding** → winforms-databinding
+- **MVVM Pattern** → winforms-mvvm
+- **Custom Rendering** → winforms-rendering
+- **Layout Strategies** → winforms-high-dpi-fluent-layout

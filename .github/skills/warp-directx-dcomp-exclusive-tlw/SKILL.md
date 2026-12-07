@@ -1,9 +1,9 @@
 ---
 name: warp-directx-dcomp-exclusive-tlw
+
 description: Use this skill when building a WinForms app whose top-level window is rendered purely by WARP-DirectX (a D2DForm) using DirectComposition-exclusive rendering — fullscreen, kiosk, or game-style windows that have NO GDI parent redirection surface. It explains the prerequisites, the benefits, the UseDirectCompositionExclusiveRendering switch (WS_EX_NOREDIRECTIONBITMAP), the critical "every child must also be Direct2D/DComp content" constraint, and shows a minimal working DComp-exclusive form.
-metadata:
-  source: "WARP src\\WarpToolkit.WinForms.DirectX\\Controls\\D2DForm"
-  versions: "../warp-api-decision-guide/references/versions.md"
+
+metadata: Required NuGet packages "WarpToolkit.WinForms.DirectX"; latest version "0.9.323-preview.gb01532b307"
 ---
 
 # WARP DirectX — DirectComposition-Exclusive Top-Level Window
@@ -105,16 +105,14 @@ internal sealed partial class KioskForm : D2DForm
     public KioskForm()
     {
         InitializeComponent();
-    }
 
-    protected override void OnLoad(EventArgs e)
-    {
-        base.OnLoad(e);
+        // Opt the top-level window into DirectComposition-exclusive rendering.
+        UseDirectCompositionExclusiveRendering = true;
 
-        if (!DesignMode)
-        {
-            WindowState = FormWindowState.Maximized; // fullscreen kiosk, runtime only
-        }
+        FormBorderStyle = FormBorderStyle.None;
+        WindowState     = FormWindowState.Maximized; // fullscreen kiosk
+
+        Render += OnFrameRender;
     }
 
     private void OnFrameRender(object? sender, D2DRenderEventArgs e)
@@ -129,8 +127,8 @@ internal sealed partial class KioskForm : D2DForm
 ```
 
 Notes:
-- Set `UseDirectCompositionExclusiveRendering` early (in `InitializeComponent`,
-  before the handle is created). Use `ResetUseDirectCompositionExclusiveRendering()` to
+- Set `UseDirectCompositionExclusiveRendering` early (constructor / before the
+  handle is created). Use `ResetUseDirectCompositionExclusiveRendering()` to
   return to the form default. It throws if changed after the handle exists.
 - `DefaultUseDirectCompositionExclusiveRendering` (on `D2DForm`) reports the
   default (`false`). It is a top-level concept only — child `D2DControl`s are always

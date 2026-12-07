@@ -1,9 +1,9 @@
 ---
 name: warp-app-services
+
 description: Use this skill when bootstrapping a WinForms application with the WARP-Toolkit's hosting/DI infrastructure, registering app-level services (dialogs, exception handling, user settings, API-key retrieval), implementing IDialogService consumers in view-models, or wiring AI provider keys from environment variables. Covers WarpToolkit.WinForms.AppServices and WarpToolkit.Desktop.AppServices together because they form one logical feature.
-metadata:
-  source: "WARP src\\WarpToolkit.WinForms.AppServices; src\\WarpToolkit.Desktop.AppServices"
-  versions: "../warp-api-decision-guide/references/versions.md"
+
+metadata: Required latest NuGet packages version is "0.9.323-preview.gb01532b307"
 ---
 
 # WARP App Services
@@ -23,6 +23,11 @@ infrastructure for a WARP-based WinForms app:
 |---------|------|
 | `WarpToolkit.Desktop.AppServices` | UI-framework-agnostic **contracts** (interfaces, `ViewModelBase`). View-models depend on this only. |
 | `WarpToolkit.WinForms.AppServices` | WinForms-specific **implementations** plus the `IHost`-based application builder. |
+
+Reference files:
+- `src/docs/reference/WarpToolkit.Desktop.AppServices.md`
+- `src/docs/reference/WarpToolkit.WinForms.AppServices.md`
+
 
 ## Mental model
 
@@ -61,7 +66,14 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        WinFormsApplicationBuilder builder = WinFormsApplication.CreateBuilder(args);
+        var builder = WinFormsApplication.CreateBuilder(args);
+
+        builder
+            .UseColorMode(SystemColorMode.System)       // DarkMode aware
+            .UseHighDpiMode(HighDpiMode.SystemAware)
+            .UseLegacyVisualStyles(true)
+            .UseTextRenderingV2(true)
+            .UseStartupForm<MainForm>();
 
         builder.Services
             .AddWinFormsDialogService()
@@ -92,6 +104,8 @@ Notes:
   `Application.SetHighDpiMode(...)` yourself — the builder owns startup options.
   `UseLegacyVisualStyles(bool)` / `UseVisualStylesMode(VisualStylesMode)` exist;
   `UseVisualStyles(bool)` does not.
+- **Do not** also call `Application.SetCompatibleTextRenderingDefault(...)`
+  yourself — the builder owns startup options.
 
 - **Do not** add an `app.config`. Use `appsettings.json` (the builder
   automatically wires it; toggle JSON settings with
@@ -103,6 +117,9 @@ Notes:
   Application Framework would start a second message loop. This matches every
   WARP VB template. Classic VB apps that do not use the WARP host keep the
   Application Framework and have no `Program.vb`.
+- For **VB** projects: *do* create a `Program.vb` and disable the VB AppFramework.
+  The WARP builder model is more similar to a C#-style `Main` method than the VB AppFramework, and using the AppFramework causes weird issues with the designer and with multiple forms. The VB AppFramework's main selling point is that it wires up a "My Application" singleton with events for startup, shutdown, unhandled exceptions, etc., but the WARP builder and DI container already provide a 
+  much more powerful and flexible way to do all of that without needing a special singleton.
 
 ## Using `IDialogService` from a ViewModel
 
@@ -160,6 +177,10 @@ view-model type), hands the view-model over via `DataContext`, and returns an
 `IModalDialogResult<TViewModel>` — **not** a WinForms `DialogResult` and not a
 tuple. The dialog Form stays a Designer pair with a parameterless ctor; the
 service only resolves and shows it:
+**Note** that `ShowDialogAsync<TViewModel>` requires to exchange the view-model instance via the DataContext property, which
+was introduced in .NET 7. The ShowDialogAsync method will return a Tuple of (DialogResult, TViewModel) where the DialogResult is the result of the dialog (OK, Cancel, etc.) 
+and the TViewModel is the instance passed in with any changes made by the user.
+The handling of the dialog is as follows:
 
 ```CSharp
     public async Task<IModalDialogResult<TViewModel>> ShowDialogAsync<TViewModel>(TViewModel viewModel)
@@ -203,7 +224,7 @@ Use `TryGetAiProviderKey` for the "may not be configured yet" path so the UI
 can guide the user to set the key, rather than throwing
 `EnvironmentVariableNotFoundException`.
 
-## User settings and window geometry
+## User settings
 
 Inject `IUserSettingsService` (contract in `WarpToolkit.ComponentModel`,
 implementation registered via `AddWinFormsUserSettingsService(...)`): generic
@@ -256,51 +277,24 @@ DIP schema (rule of record:
   `OnFontChanged` transaction
   ([font-change-transaction](../winforms-high-dpi-fluent-layout/references/window-state.md#font-change-transaction));
   save geometry from the Normal bounds afterwards, not during the transaction.
+implementation registered via `AddWinFormsUserSettingsService(...)`):
 
 ```csharp
-// MainForm.cs — regular partial; MainForm.Designer.cs holds InitializeComponent/Dispose.
-public partial class MainForm : Form, IServiceProvider
+public partial class MainForm : Form
 {
-    private const string GeometryKey = "MainForm.Geometry.v2";   // DIP schema; v1 = legacy pixels
-    private IServiceProvider? _serviceProvider;
-    private IUserSettingsService? _settings;
-
-    public MainForm()
-    {
-        InitializeComponent();
-    }
-
-    public MainForm(IServiceProvider serviceProvider) : this()
-    {
-        ArgumentNullException.ThrowIfNull(serviceProvider);
-        _serviceProvider = new DeferredServiceProvider(serviceProvider);
-    }
+    private readonly IUserSettingsService _settings;
 
     protected override void OnLoad(EventArgs e)
     {
-        base.OnLoad(e);                       // app font already applied by the builder; AutoScale settled
-        _settings = _serviceProvider?.GetService<IUserSettingsService>();
-
-        if (_settings is not null && _settings.TryGet(GeometryKey, out WindowGeometry? dips) && dips is not null)
-        {
-            WindowGeometryRestorer.Apply(this, dips);          // app-owned: resolve monitor, DIP→px, clamp, Normal then Maximized
-        }
-        else
-        {
-            WindowGeometryRestorer.ApplyFirstRun(this, Screen.FromControl(this)); // 75% / 80% of WorkingArea, centered
-        }
-
-        _settings?.TryApplyDataGridViewColumnWidths(_gridCustomers, key: "Grid.Customers");
+        base.OnLoad(e);
+        _settings.TryApplyFormBounds(this, key: nameof(MainForm));
+        _settings.TryApplyDataGridViewColumnWidths(_gridCustomers, key: "Grid.Customers");
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        if (_settings is not null && WindowState != FormWindowState.Minimized)
-        {
-            _settings.Set(GeometryKey, WindowGeometry.Capture(this));   // Normal bounds → DIPs + monitor + DPI + IsMaximized
-        }
-
-        _settings?.SaveDataGridViewColumnWidths(_gridCustomers, key: "Grid.Customers");
+        _settings.SaveFormBounds(this, key: nameof(MainForm));
+        _settings.SaveDataGridViewColumnWidths(_gridCustomers, key: "Grid.Customers");
         base.OnFormClosing(e);
     }
 
@@ -308,34 +302,8 @@ public partial class MainForm : Form, IServiceProvider
 }
 ```
 
-`WindowGeometry`/`WindowGeometryRestorer` are app code following the WinForms
-rule of record; keep them `T`-serializable for the settings service. Verified
-on scratch tests at 96/144/192 DPI with negative origins and a missing
-monitor; a physical multi-monitor WM_DPICHANGED move is **not** yet covered —
-test it on real hardware before claiming it.
-
-## Modal dialogs without a ViewModel
-
-Small input dialogs that do not justify MVVM still get a contract:
-
-- The dialog is a Designer pair; `Form.DataContext` holds a **draft** object
-  (inputs and outputs) created by the caller; the dialog edits the draft and
-  never reaches back into caller state.
-- `AcceptButton`/`CancelButton` are set in the Designer file; OK sets
-  `DialogResult.OK`, Cancel sets `DialogResult.Cancel`; the caller reads the
-  draft only on `OK`.
-- Simple synchronous validation lives in `OnFormClosing`: when
-  `DialogResult == DialogResult.OK` and the draft is invalid, show the error,
-  set `e.Cancel = true` and keep the dialog open.
-- Complex/async validation (server round-trip, file probe) keeps the dialog
-  open: OK disables the footer, shows a busy state, awaits with a
-  `CancellationToken` tied to Cancel/closing, reports errors inline and only
-  then sets `DialogResult.OK`. Canonical lifecycle (busy/cancel/error, no
-  `async void` beyond the event handler boundary): `winforms-async` and
-  `winforms-options-dialog`; the footer is the nested-TLP
-  [canonical modal footer](../winforms-high-dpi-fluent-layout/references/layout-examples.md#canonical-modal-footer).
-- From a ViewModel use `IDialogService.ShowDialogAsync<TViewModel>` above
-  instead; do not mix both styles in one dialog.
+The `Save*` / `TryApply*` extension methods live in
+`WarpToolkit.WinForms.Extensions.UI.UIServiceExtensions`.
 
 ## Exception handling
 
@@ -395,18 +363,12 @@ coexist.
 
 ## Where to look next
 
-- Canonical two-constructor Form shape and deferral contract:
-  `warp-winforms-application-builder`.
+- Designer-aware components that need a service-provider injected at
+  designer time: see `WarpToolkit.WinForms.Design` and
+  `IServiceProviderAssignable` in `WarpToolkit.ComponentModel`.
 
 - AI components that consume registered keys and chat services: switch to the
   `warp-winforms-ai` skill.
 
-- Modern controls: `warp-fluent-tab-control`, `warp-messaging`, `warp-wizard`,
-  `warp-input-controls`, `warp-containers-layout` (`warp-winforms-controls` is
-  only a router).
-
-## Final checks
-
-1. Every DI-resolved Form/UserControl has a parameterless ctor plus `(IServiceProvider) : this()`.
-2. Services are resolved in `OnLoad`/`EndInit` with a null guard; never in `InitializeComponent`.
-3. Builder calls use existing members; VB startup follows the WARP-host rule above.
+- Modern controls (FluentTabControl, FluentMessageBox, wizards): switch to
+  the `warp-winforms-controls` skill.

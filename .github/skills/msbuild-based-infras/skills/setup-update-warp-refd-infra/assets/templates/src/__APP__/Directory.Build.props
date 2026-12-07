@@ -1,0 +1,35 @@
+<Project>
+  <PropertyGroup>
+    <!-- WARP reference mode.
+         Source mode: WARP project references from the repository-dedicated clone
+                      ..\git-refs\__REPO__\WARP (created by Initialize-WarpSource.cmd).
+         Package mode: WARP NuGet packages from the sources in nuget.config.
+         Precedence: -p:UsePackageDependency=true|false, then the solution name
+         ({Solution}.Dev.slnx = source, {Solution}.slnx = packages), then clone presence.
+         -p:WarpRoot=... points source mode at another checkout. -->
+    <WarpSourceRepositoryUrl>https://github.com/KlausLoeffelmannOrg/WARP.git</WarpSourceRepositoryUrl>
+    <WarpSourceBranch>main</WarpSourceBranch>
+
+    <!-- Levels up from this file to the folder that contains the repository (for example D:\git). -->
+    <WarpRefsRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', 'git-refs', '__REPO__', 'WARP'))</WarpRefsRoot>
+    <WarpRootFromDefaults Condition="'$(WarpRoot)' == '' and '$(UsePackageDependency)' != 'true'">true</WarpRootFromDefaults>
+    <WarpRoot Condition="'$(WarpRoot)' == ''">$(WarpRefsRoot)</WarpRoot>
+    <WarpRoot>$([MSBuild]::NormalizeDirectory('$(WarpRoot)'))</WarpRoot>
+
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == '' and $([System.String]::Copy('$(SolutionName)').EndsWith('.Dev'))">false</UsePackageDependency>
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == '' and '$(SolutionName)' != '' and '$(SolutionName)' != '*Undefined*'">true</UsePackageDependency>
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == '' and !Exists('$(WarpRoot)src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj')">true</UsePackageDependency>
+    <UsePackageDependency Condition="'$(UsePackageDependency)' == ''">false</UsePackageDependency>
+
+    <!-- Package mode: floating '*-*' takes the newest (pre)release from the configured sources.
+         Pin for release/Store builds: -p:WarpToolkitVersion=0.9.x or set the value here. -->
+    <WarpToolkitVersion Condition="'$(WarpToolkitVersion)' == ''">*-*</WarpToolkitVersion>
+
+    <WarpReferenceMode Condition="'$(UsePackageDependency)' == 'true'">packages</WarpReferenceMode>
+    <WarpReferenceMode Condition="'$(UsePackageDependency)' != 'true'">source</WarpReferenceMode>
+    <!-- Keep restore assets and binaries separate when switching reference modes. -->
+    <BaseIntermediateOutputPath>$(MSBuildProjectDirectory)\obj\$(WarpReferenceMode)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildProjectDirectory)\bin\$(WarpReferenceMode)\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\obj\**;$(MSBuildProjectDirectory)\bin\**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,15 @@
+<!-- Paste into the app (and test) project. One WarpSourceProject per consumed WARP package;
+     the NuGet ItemGroup must list the same package ids. -->
+<ItemGroup>
+  <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj" />
+  <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms.AppServices\WarpToolkit.WinForms.AppServices.csproj" />
+</ItemGroup>
+
+<ItemGroup Condition="'$(UsePackageDependency)' == 'false'">
+  <ProjectReference Include="@(WarpSourceProject)" />
+</ItemGroup>
+
+<ItemGroup Condition="'$(UsePackageDependency)' == 'true'">
+  <PackageReference Include="WarpToolkit.WinForms" Version="$(WarpToolkitVersion)" />
+  <PackageReference Include="WarpToolkit.WinForms.AppServices" Version="$(WarpToolkitVersion)" />
+</ItemGroup>

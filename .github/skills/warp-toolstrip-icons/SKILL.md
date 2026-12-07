@@ -2,7 +2,8 @@
 name: warp-toolstrip-icons
 description: >-
   Gives WARP ToolStrip/MenuStrip/StatusStrip command items crisp, font- and
-  DPI-tracking glyph icons through SymbolToolStrip hosts and FontSymbol items,
+  DPI-tracking glyph icons through either (preferred) SVG-designed, custom
+  drawings or via SymbolToolStrip hosts and FontSymbol items,
   with the ConfigureItem legacy path, image ownership, regeneration triggers and
   the icon-required policy for command strips.
 metadata:
@@ -11,170 +12,295 @@ metadata:
   verified: "installed package 0.9.852-preview (WarpToolkit.WinForms, WarpToolkit.WinForms.Extensions) and source a586853b"
 ---
 
-# WARP ToolStrip icons
+# SVG-first WARP ToolStrip icons
 
-> Designer pair rule: strips and their items are declared in `.Designer.*`; symbol
-> assignment, `ConfigureItem` and command wiring run after `InitializeComponent`
-> (`OnLoad`/`SetupCommands`), never inside it (`warp-winforms-application-builder`).
-> New Designer fields go **after** methods in the Designer partial (WFO3002).
+**Prefer individually authored `SvgSymbol` assets over symbol fonts for new
+commands.** SVG does not depend on installed PUA fonts and lets an LLM create
+the exact semantic artwork. Font glyphs remain a compatibility fallback, not
+the default. Do not generate a PNG when WARP can render the SVG directly.
 
-## Policy: command strips carry icons
+For package selection see [warp-api-decision-guide](../warp-api-decision-guide/SKILL.md);
+for legacy glyph catalogs see [warptoolkit-symbols](../warptoolkit-symbols/SKILL.md).
 
-- Every command `ToolStrip`/`MenuStrip`/`ContextMenuStrip` item and command
-  `StatusStrip` button gets a glyph. Text-only is an **explicit, user-stated
-  text-domain exemption** (e.g. a word-list or language toolbar whose items *are*
-  text); never decide on your own that an ordinary command bar is text-only.
-- Glyph plus caption (`DisplayStyle = ImageAndText`) is the default for primary
-  toolbars; `Image` only for dense secondary bars, with `ToolTipText` and
-  `AccessibleName` set because the symbol's accessibility text is a fallback only.
-- Icons are generated from fonts/SVG at run time — no `.png`/`.ico` resources,
-  no manual `ImageList` plumbing. A generic, non-WARP factory belongs to
-  `winforms-toolstrip-icons`; load that skill instead when the project has no
-  WARP package.
+## Canonical path: SVG assets and symbol hosts
 
-## Canonical path (0.9.852+): symbol hosts and symbol items
+Reference `WarpToolkit.WinForms` for `WarpToolkit.WinForms.ToolStrips` and
+`WarpToolkit.WinForms.Drawing` for `WarpToolkit.WinForms.Drawing.Symbols`.
+Use the project's compatible package versions; do not copy a stale preview pin.
 
-Package `WarpToolkit.WinForms`, namespace `WarpToolkit.WinForms.ToolStrips`:
-
-| Host (Designer-placed) | Items | Policy members |
-|---|---|---|
-| `SymbolToolStrip : ToolStrip` | `SymbolToolStripButton`, `SymbolToolStripMenuItem` (drop-downs) | `SymbolScalingMode`, `new ImageScalingSize`, `AppId`, merge APIs, CarMode |
-| `SymbolMenuStrip : MenuStrip` | `SymbolToolStripMenuItem` | `SymbolScalingMode`, `new ImageScalingSize` |
-| `SymbolStatusStrip : StatusStrip` | `SymbolStatusStripLabel`, `SymbolStatusStripCommand` | `SymbolScalingMode`, `new ImageScalingSize` |
-
-Items implement `ISymbolToolStripItem` (`ISymbol? Symbol`, `Guid CommandId`,
-`Guid ParentCommandId`) and expose `RefreshSymbol()`. Plain `ToolStripButton`s
-inside a symbol host get no symbol support — use the symbol item types.
-
-`ToolStripSymbolScalingMode` (resolved from the nearest symbol host, through
-nested drop-downs):
-
-| Mode | Bitmap size |
-|---|---|
-| `Default` | font symbols at their host-aware natural size; others fit a square of the item font height |
-| `ImageScalingSize` | fit the host `ImageScalingSize` (validated > 0) |
-| `FontSizePreserveAspect` | item font height leads (width on vertical strips), aspect preserved |
-| `FontSizeSquare` | item font height × item font height |
-
-Prefer `FontSizeSquare` or `FontSizePreserveAspect` for font-driven apps: the
-glyph canvas is then recomputed from the item's effective font at the strip's
-`DeviceDpi`, so one Font/DPI baseline drives captions and icons together.
+Use `SymbolToolStrip` / `SymbolMenuStrip` / `SymbolStatusStrip` with
+`SymbolToolStripButton`, `SymbolToolStripMenuItem` or `SymbolStatusStripCommand`.
+Plain buttons do not acquire symbol support merely by being in a symbol host.
+Declare static controls/items in the Designer partial; assign assets and handlers
+after `InitializeComponent`, never inside it.
 
 ```csharp
-// MainForm.cs — after InitializeComponent (OnLoad). _commands is a SymbolToolStrip,
-// _tsbSave a SymbolToolStripButton, both declared in MainForm.Designer.cs.
-private Font? _symbolFont;   // family carrier; disposed after the items (OnHandleDestroyed/Dispose)
+private static readonly SvgSymbol s_save = SvgSymbol.FromMarkup("""
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <title>Save</title><desc>Save the current document</desc>
+      <g fill="none" stroke="currentColor" stroke-width="1.25"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 3.5h12l3.5 3.5v13H3.5V3.5Z"/>
+        <path d="M7 3.5v6h10v-6M7 20v-7h10v7"/>
+      </g>
+    </svg>
+    """);
 
 private void SetupCommands()
 {
-    _commands.SymbolScalingMode = ToolStripSymbolScalingMode.FontSizeSquare;
+    _commands.SymbolScalingMode = ToolStripSymbolScalingMode.ImageScalingSize;
+    ApplyIconSize();
+    _save.Symbol = s_save;
+    _save.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+    _save.ToolTipText = _save.AccessibleName = "Save";
+}
 
-    _symbolFont ??= new Font("Segoe Fluent Icons", 12f, GraphicsUnit.Pixel);
-    _tsbSave.Symbol = new FontSymbol((char)FluentSymbols.CommonToolStripSymbols.Save, _symbolFont)
-    {
-        AccessibilityName = "Save",
-    };
-    _tsbSave.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
-    _tsbSave.ToolTipText = "Save (Ctrl+S)";
+private void ApplyIconSize()
+{
+    int pixels = Math.Max(1, (int)Math.Round(_logicalIconSize * _commands.DeviceDpi / 96f));
+    _commands.ImageScalingSize = new Size(pixels, pixels);
 }
 ```
 
-`FontSymbol` facts (verified): default `SymbolScaling = ChildScaled`,
-`SymbolScalingValue = 1` → the glyph renders at the **item font size** using the
-`SymbolFont` *family*; the `SymbolFont` size only matters in `Parent` mode.
-`FontSymbol` is not `IDisposable`; the consumer owns `SymbolFont`
-(`FromFluentSymbol(enum, pixels)` allocates one you must track). Keep it alive
-while any item references the symbol; dispose it after the items are disposed.
+`SvgSymbol.FromMarkup`, `FromFile` and `FromStream` validate **WARP Symbol SVG
+Profile 1.0**, not arbitrary browser SVG. Invalid markup throws
+`SvgSymbolException`; `SvgSymbolValidator.Validate` exposes diagnostics.
+`<title>`/`<desc>` supply accessibility fallbacks; explicit host metadata wins.
+Keep reusable assets in a shared catalog. `ISymbol` describes the asset;
+the shared WinForms symbol cache rasterizes it without a Direct2D dependency.
+Symbol items own their generated bitmap clones and dispose replacements.
+Never dispose or mutate a borrowed cache bitmap.
 
-### Regeneration and ownership (no stale raster)
+### SVG geometry quality
 
-The item state re-renders through the shared `WinFormsSymbolCache.Shared` and
-disposes its previous generated bitmap on every refresh. Automatic triggers:
+- Use a consistent `viewBox` (normally `0 0 24 24`), consistent optical bounds
+  and about 2 units of edge clearance, including half the stroke.
+- Prefer cubic/quadratic Bezier curves or arcs with sufficient well-positioned
+  control points. Keep tangents continuous; do not approximate curves with a
+  handful of straight segments or pile on noisy points.
+- Start around 1.25-1.5 units of stroke at a 24-unit viewBox; round joins/caps.
+  Avoid thick, bulky strokes and fine detail that disappears at Small.
+- Use `currentColor` for themed monochrome artwork. Inspect Small/Medium/Large
+  at 96/144/192 DPI in both themes; similar canvases must have similar visual weight.
 
-- item `OnFontChanged`, `OnForeColorChanged`, `OnOwnerChanged`;
-- owner `DpiChangedAfterParent`, owner `Layout` (when `ImageScalingSize` or
-  orientation changed under the respective modes), `LayoutStyleChanged`;
-- `SystemEvents.UserPreferenceChanged` (theme/high contrast; not in the Designer);
-- host `SymbolScalingMode`/`ImageScalingSize` setters (`RefreshSymbols`).
+### Fixed logical size, DPI once, never font autoscaling twice
 
-Consequences: when the host Form runs a Font-change transaction
-(`winforms-high-dpi-fluent-layout` → `references/window-state.md#font-change-transaction`),
-strip items regenerate by themselves because the strip inherits the ambient font;
-do not re-run `ConfigureItem` or rebuild `ImageList`s. If an item has an explicit
-`Font`, set it inside the same transaction and call `RefreshSymbol()`.
-`item.Image` assignments are preserved (never disposed) and restored when the
-symbol loses content; `ImageScaling` is forced to `None` while a symbol renders.
-Symbol accessibility name/description apply only where the host left
-`AccessibleName`/`AccessibleDescription` unset.
+Store Small/Medium/Large as logical pixels (for example 24/36/48).
+Set `SymbolScalingMode.ImageScalingSize`; its target is **device pixels**.
+Compute each target from the stored logical preference times `DeviceDpi/96`,
+not from `Font.Height`, a previous image size or a previously scaled strip size.
+A 36-logical-pixel icon remains 36 pixels at 96 DPI when the Form font goes
+from 9 to 12 pt; it becomes 54 pixels at 144 DPI.
 
-Fonts: `Segoe Fluent Icons` ships with Windows 11 and is installed on Windows 10
-only with optional updates/apps — it is **not guaranteed**. `Segoe MDL2 Assets`
-(Windows 10+) shares many but not all PUA code points; `Segoe UI Symbol` is a
-different set. Never flip the font name and keep the enum: probe the family with
-`InstalledFontCollection` once at startup and pick a per-font enum map
-(`[SourceFontName]` type per family), or ship a documented text fallback.
-Unknown glyphs render tofu silently (`HasGlyph` only checks `'\0'`).
+Current WARP source also exposes `SymbolToolStrip.LogicalImageScalingSize`.
+With the `ImageScalingSize` mode selected, set that property to the unscaled
+`new Size(36, 36)`: the host owns DPI/handle/layout/autoscale reapplication,
+including nested symbol menu items. `Size.Empty` disables this opt-in and
+preserves the older device-pixel `ImageScalingSize` contract. Check package API
+availability; for older packages use the explicit lifecycle recipe below.
 
-## TreeView / ListView / window icons
+Apply the target after parenting/handle creation and after the Form's font
+autoscale transaction has completed; reapply on `DpiChangedAfterParent` and
+preference changes. WinForms can rescale `ImageScalingSize` during autoscaling,
+so do not assume setting it once in the constructor is sufficient.
+Symbol items rerender for owner DPI/layout, font/color and theme changes, and
+force `ImageScaling.None`; do not then scale their generated bitmaps again.
+`Default`, `FontSizeSquare` and `FontSizePreserveAspect` are deliberately
+font-relative policies and are wrong for a fixed-size preference.
 
-Namespace `WarpToolkit.WinForms.Symbols`: `SymbolTreeNode.Symbol` +
-`treeView.ApplySymbols(iconSize, color)`, `listView.ApplySymbols(iconSize, color)`,
-`fontSymbol.ToIcon(size, color, font)` (caller disposes), `form.SetApplicationIcon(...)`,
-`notifyIcon.SetTrayIcon(...)`. These render **once** into an `ImageList`/`Icon` at
-the pixel size you pass — nothing refreshes them. Recompute `iconSize` from the
-settled font/DPI baseline — either a stored **logical** point preference ×
-`DeviceDpi/96`, or the live font with no DPI factor
-(`TextRenderer.MeasureText("Wg", font).Height`); never
-`Font.SizeInPoints × DeviceDpi/96`, because after WM_DPICHANGED WinForms already
-returns a DPI-scaled `Font` — and
-call `ApplySymbols` again after the Font transaction and in `OnDpiChangedAfterParent`;
-dispose the previous `Icon`. Do not scale an already-rendered bitmap a second time.
+### Command policy
 
-## Legacy path: `ConfigureItem` (plain `ToolStripItem`)
+Every command button/drop-down has an icon: primary bars normally use
+`ImageAndText`, dense editor/diff/diagnostic bars may use `Image` with a tooltip
+and accessible name. Labels, inputs, separators, and top-level File/Edit/View
+menus are not command-icon requirements. Text-only command bars require an
+explicit user text-domain exemption.
 
-`WarpToolkit.WinForms.Extensions`, namespace `WarpToolkit.WinForms.Extensions.UI`:
+## Legacy glyph fallback: `ConfigureItem`
+
+The following Enum helpers are one-off font renders, **not SVG overloads**.
+Prefer the symbol-host path above for new code.
+
+| Need | Package |
+|------|---------|
+| `ConfigureItem` / `GetSymbolImage` | `WarpToolkit.WinForms.Extensions` |
+| A symbol enum (e.g. `FluentSymbols.AllSymbols`) | `WarpToolkit.WinForms` (namespace `WarpToolkit.WinForms.Symbols`) |
 
 ```csharp
-public static void ConfigureItem(this ToolStripItem item, Enum symbol,
-    (EventHandler clickHandler, bool removeBeforeAdd)? eventHandler = null,
-    string? tooltipText = default, int size = 0, Color? foreColor = null, Color? backColor = null);
-// overload: ConfigureItem(this ToolStripItem item, ToolStrip owner, Enum symbol, …)
-public static Image GetSymbolImage(this ToolStrip strip, Enum symbol, int size = 0, Color? foreColor = null, Color? backColor = null);
-public static Icon  GetSymbolIcon(this ToolStrip strip, Enum symbol, int size = 0);
+using WarpToolkit.WinForms.Extensions.UI; // ConfigureItem, GetSymbolImage
+using WarpToolkit.WinForms.Symbols;       // FluentSymbols, etc.
 ```
 
-- Renders a **one-off bitmap** at `size` (0 → owner `ImageScalingSize.Width`,
-  glyph font = 80 % of that) with the owner's DPI; nothing re-renders it on
-  font/DPI/theme change. You own the re-run: call `ConfigureItem` again (with
-  `removeBeforeAdd: true`) after the Font transaction and after
-  `DpiChangedAfterParent`, and dispose the replaced `Image` yourself.
-- Requires `Owner` (add to the strip first) unless you pass the explicit
-  `owner` overload. Throws `InvalidOperationException` when the enum type lacks
-  `[SourceFontName]`.
-- `foreColor` defaults to the owner's `ForeColor`; `backColor` defaults to
-  transparent in `ConfigureItem` (owner `BackColor` in `GetSymbolImage`).
+## The signature you target
 
-Use it only for existing code or hosts that cannot be swapped to the symbol
-strips; new command bars use the canonical path above.
+```csharp
+public static void ConfigureItem(
+    this ToolStripItem toolStripItem,
+    Enum symbol,
+    (EventHandler clickHandler, bool removeBeforeAdd)? eventHandler = null,
+    string? tooltipText = default,
+    int size = 0,
+    Color? foreColor = null,
+    Color? backColor = null);
+```
+
+Key behaviors:
+
+- `symbol` is **any enum** whose declaring type carries a
+  `[SourceFontName(...)]` attribute. The enum value's integer is treated as
+  a Unicode code point and rendered with that font. `FluentSymbols.AllSymbols`
+  (Segoe Fluent Icons) is the WARP default.
+- `eventHandler` is an **optional tuple**. Set `removeBeforeAdd: true` if
+  `ConfigureItem` may run more than once for the same item (e.g. a "rebuild
+  commands" routine) — it prevents the handler from being subscribed twice.
+- `tooltipText` is assigned straight to `ToolTipText`.
+- `size = 0` means: use the owning ToolStrip's `ImageScalingSize.Width`.
+  Leave it at `0` in the common case so DPI scaling stays consistent.
+- `foreColor = null` defaults to the owner's `ForeColor` (so dark-mode
+  themed strips get light glyphs automatically).
+- `backColor = null` defaults to `Color.Transparent` inside `ConfigureItem`
+  (note: `GetSymbolImage` itself would default to the owner's `BackColor`,
+  but `ConfigureItem` overrides that to transparent so the strip's
+  background paints through).
+
+## Preconditions (will throw otherwise)
+
+`ConfigureItem` requires the item's `Owner` to be set — i.e. the item must
+already be added to its parent `ToolStrip`/`MenuStrip`/`ContextMenuStrip`.
+
+- ✅ Call `ConfigureItem` from `Form.Load`, a `SetupCommands()` method
+  invoked from the constructor **after** `InitializeComponent()`, or any
+  later moment.
+- ❌ Do **not** call it from inside `InitializeComponent` or from a
+  control's constructor before it is parented — `toolStripItem.Owner` will
+  be `null` and the method throws `NullReferenceException`.
+
+## Legacy usage
+
+The Chatty sample's `FrmMain_Commands.cs` is the reference pattern:
+
+```csharp
+public partial class FrmMain : Form
+{
+    private void SetupCommands()
+    {
+        _tsmStartNewChat.ConfigureItem(
+            symbol: FluentSymbols.AllSymbols.NewWindow,
+            eventHandler: (clickHandler: StartNewChatCommand, removeBeforeAdd: true),
+            tooltipText: "Begin new chat");
+
+        _tsmDeleteChat.ConfigureItem(
+            symbol: FluentSymbols.AllSymbols.DeleteWord,
+            eventHandler: (clickHandler: DeleteChatCommand, removeBeforeAdd: true),
+            tooltipText: "Delete chat");
+
+        // …repeat per command.
+    }
+
+    private void StartNewChatCommand(object? sender, EventArgs e) { /* … */ }
+    private void DeleteChatCommand(object? sender, EventArgs e) { /* … */ }
+}
+```
+
+Call `SetupCommands()` once after `InitializeComponent()` (e.g. from the
+constructor or `OnLoad`).
+
+## Recipe: icon only, no click handler
+
+If the click is already wired in the Designer (`Click += …` in
+`InitializeComponent`), pass only what you need:
+
+```csharp
+_tsbSave.ConfigureItem(
+    symbol: FluentSymbols.AllSymbols.Save,
+    tooltipText: "Save");
+```
+
+## Recipe: re-skinning on theme change
+
+`ConfigureItem` rebuilds the glyph bitmap on each call. Dispose the previously
+assigned image yourself. To re-tint icons
+after a theme switch, simply call `ConfigureItem` again with
+`removeBeforeAdd: true` so the click handler is not duplicated:
+
+```csharp
+private void ApplyTheme()
+{
+    Color fg = Application.IsDarkModeEnabled ? Color.Gainsboro : Color.Black;
+
+    _tsmStartNewChat.ConfigureItem(
+        symbol: FluentSymbols.AllSymbols.NewWindow,
+        eventHandler: (StartNewChatCommand, removeBeforeAdd: true),
+        tooltipText: "Begin new chat",
+        foreColor: fg);
+}
+```
+
+> In most apps you don't need to pass `foreColor` at all — let it default
+> to the owner's `ForeColor` and let the ToolStrip renderer handle it.
+
+## Using your own symbol font
+
+`ConfigureItem` works with any enum whose declaring type is annotated with
+`[SourceFontName("Your Font Name")]` (from `WarpToolkit.WinForms.Symbols`).
+The enum values must be the Unicode code points of the desired glyphs:
+
+```csharp
+[SourceFontName("Segoe MDL2 Assets")]
+public enum MyIcons
+{
+    Play  = 0xE768,
+    Pause = 0xE769,
+    Stop  = 0xE71A,
+}
+
+_tsbPlay.ConfigureItem(symbol: MyIcons.Play, tooltipText: "Play");
+```
+
+If the attribute is missing, `Generic.GetFont` throws
+`InvalidOperationException` ("…does not have a SourceFontNameAttribute").
+
+## Legacy one-off sizing (DPI)
+
+- Prefer `size: 0` (the default). The icon is drawn at
+  `toolStrip.ImageScalingSize.Width` and font size is `80%` of that —
+  tuned to look right in the standard ToolStrip metrics.
+- Only override `size` when you have a non-standard `ImageScalingSize` or
+  want oversized glyphs (e.g. a launcher tile). The bitmap is created from
+  the owning ToolStrip's HDC, so it picks up the correct DPI automatically.
+
+## Lower-level alternative: `GetSymbolImage`
+
+If you need just the `Image` (e.g. to feed an `ImageList`, a
+`NotifyIcon`, or a custom-drawn cell), call `GetSymbolImage` on the
+`ToolStrip` directly:
+
+```csharp
+Image img = _myToolStrip.GetSymbolImage(
+    FluentSymbols.AllSymbols.Save,
+    size: 24,
+    foreColor: SystemColors.ControlText);
+```
+
+`ConfigureItem` is a thin wrapper over this plus event/tooltip wiring.
 
 ## Anti-patterns
 
-- `ConfigureItem`/`Symbol =` inside `InitializeComponent`.
-- Rebuilding icons on every `FontChanged`/`Layout` event by hand while symbol
-  items already refresh — double work and flicker.
-- Scaling a cached raster for a new DPI instead of re-rendering from the font.
-- Treating `Segoe Fluent Icons`/`MDL2`/`UI Symbol` as interchangeable PUA tables.
-- Deciding "text-only toolbar" without an explicit user text-domain intent.
-- Disposing `SymbolFont` while items still reference the `FontSymbol`.
+- **Do not** call `ConfigureItem` before the item is added to a
+  ToolStrip — `Owner` will be `null` and it throws.
+- **Do not** call it from `InitializeComponent` (Designer code must stay
+  serializer-friendly; see the WinForms Designer rules).
+- **Do not** subscribe the same handler twice. Either set
+  `removeBeforeAdd: true` or guarantee `ConfigureItem` runs exactly once
+  per item.
+- **Do not** pass a non-transparent `backColor` unless you really want a
+  colored tile behind the glyph — it will visually clash with the
+  ToolStrip renderer's own background.
+- **Do not** invent integer values for a symbol enum that don't correspond
+  to real code points in the declared font — you'll get "tofu" boxes.
 
 ## Hand-off
 
-- Symbol model, caching, renderer registration: `warp-symbols`.
-- Non-WARP glyph factory, ImageList-based strips: `winforms-toolstrip-icons`.
-- Font/DPI transaction and baseline sizing: `winforms-high-dpi-fluent-layout`.
-
-## Final checks
-
-1. Each command item has a symbol (or a recorded user text-domain exemption).
-2. Symbol host modes are font-based or `ImageScalingSize` is set deliberately; no second scaling of rendered bitmaps.
-3. Symbol fonts outlive their items; one-off `ConfigureItem`/`ApplySymbols` renders have an explicit re-run point.
+- For broader package selection: [warp-api-decision-guide](../warp-api-decision-guide/SKILL.md).
+- For ToolStrip layout/design rules: the WinForms design guidelines in the
+  repo's `.github` instructions.

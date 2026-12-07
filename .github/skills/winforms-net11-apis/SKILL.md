@@ -1,15 +1,26 @@
 ---
 name: winforms-net11-apis
 description: >-
-  USE FOR: a WinForms app that targets .NET 11, including the opt-in renderer,  live accessibility settings, SuspendPainting, toggle switches, and  KioskModeManager. DO NOT USE FOR: layout or Designer shape, or for apps that are not on that target. These APIs are unshipped and may change.
+  Use when creating, modernizing, or reviewing a WinForms app that targets
+  .NET 11. Prefer the new VisualStylesMode settings (NET11) to adapt 
+  the look and feeling for Win-UI in Windows 11+, adaptive Windows visual and
+  accessibility settings, deferred form reveal to avoid initial background flash in darkmode, 
+  batched painting/layout, animated Toggle-Switch renderer as CheckBox, 
+  kiosk support, and improved DataGridView and print-preview
+  colors when they fit. 
 ---
 
 # WinForms .NET 11 Features
 
-Actively use or recommend these APIs in `net11.0-windows` apps when applicable. They help WinForms apps meet current desktop expectations for appearance, accessibility, responsiveness, and presentation. Do not preserve an older pattern merely because it still compiles.
+Actively use or recommend these APIs in `net11.0-windows` apps when applicable.
+They help WinForms apps meet current desktop expectations for appearance,
+accessibility, responsiveness, and presentation. Do not preserve an older
+pattern merely because it still compiles.
 
-These APIs are currently **unshipped** and may change before .NET 11 ships.
-For multi-targeted code, guard them with `#if NET11_0_OR_GREATER` and retain an older-target fallback.
+These APIs are final, since .NET 11 has been shipped and the first service 
+release for .NET 11 is available.
+For multi-targeted code, guard them with `#if NET11_0_OR_GREATER` and retain an
+older-target fallback.
 
 ## Preferred App Defaults
 
@@ -83,8 +94,8 @@ For renderer-aware custom controls:
 - High Contrast resolves to classic-compatible painting; never bypass that
   behavior with fixed custom colors.
 
-Use adaptive containers (`TableLayoutPanel`, or `FlowLayoutPanel` for wrapping content other than command buttons), `AutoSize`,
-and preferred sizes around modernized controls. Do not force legacy pixel
+Use adaptive containers (`TableLayoutPanel` but rather avaoid `FlowLayoutPanel`), 
+`AutoSize`, and preferred sizes around modernized controls. Do not force legacy pixel
 heights that clip text or focus indicators under DPI or text scaling.
 
 ## Honor Live Windows Accessibility and Visual State
@@ -169,6 +180,7 @@ kioskModeManager.EscapeExitsFullScreen = true;
 kioskModeManager.TopMostInFullScreen = true;
 kioskModeManager.MousePointerAutoHideDelay = 3000;
 kioskModeManager.AlwaysOn = true;
+kioskModeManager.FullScreen = true;
 ```
 
 Serialize the component on the designer partial. Do not set `FullScreen`, `FormBorderStyle.None`, or `WindowState` from the parameterless constructor. That hides the design surface. Enter fullscreen from a runtime handler after the design-time guard in [async examples](../winforms-async-apis/references/async-examples.md). Prefer this component over hand-written chrome changes. Layout still belongs to [winforms-high-dpi-fluent-layout](../winforms-high-dpi-fluent-layout/SKILL.md).

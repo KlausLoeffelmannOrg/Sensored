@@ -1,5 +1,6 @@
 ---
 name: warp-fluent-tab-control
+
 description: Use this skill when adding, sizing, or scoping tabbed UI around WARP's FluentTabControl, including the one-UserControl-per-tab pattern and scrolling rules.
 metadata:
   source: "WARP src\\WarpToolkit.WinForms\\Containers\\FluentTabControl"

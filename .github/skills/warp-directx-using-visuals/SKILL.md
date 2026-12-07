@@ -4,6 +4,7 @@ description: Use this skill for WARP-DirectX apps with a render/animation loop â
 metadata:
   source: "WARP src\\WarpToolkit.WinForms.DirectX\\Visuals; src\\WarpToolkit.Windows.Interop"
   versions: "../warp-api-decision-guide/references/versions.md"
+metadata: Required nuget packages "WarpToolkit.WinForms.DirectX", "WarpToolkit.Windows.Interop"; latest version "0.9.219-preview.g61ade857e5"
 ---
 
 # WARP DirectX â€” Using Visuals (render loop, animation, scene composition)
@@ -28,7 +29,7 @@ Packages: `WarpToolkit.WinForms.DirectX`, `WarpToolkit.Windows.Interop`; version
 project pin / [versions.md](../warp-api-decision-guide/references/versions.md).
 Render controls shown here are single-file by design; the Form hosting them stays a
 Designer pair (`warp-directx-getting-started`).
-
+                        
 ## The Visual API
 
 ```csharp
