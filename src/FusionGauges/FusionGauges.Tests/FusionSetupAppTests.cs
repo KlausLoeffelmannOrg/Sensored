@@ -1719,7 +1719,7 @@ public sealed class FusionSetupAppTests
 
                 try
                 {
-                    await InvokeTask(form, "StartSensorSessionAsync", null!, Type.Missing);
+                    await InvokeTask(form, "StartSensorSessionAsync", null!, Type.Missing, Type.Missing);
                     await InvokeTask(form, "StartRecordingAsync");
                     ISensorRecordingSession journal = Field<ISensorRecordingSession>(form, "_recording");
                     SensorV2Recording pair = Field<SensorV2Recording>(form, "_v2Recording");
