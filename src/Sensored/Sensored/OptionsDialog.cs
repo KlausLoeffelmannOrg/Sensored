@@ -52,6 +52,7 @@ internal sealed partial class OptionsDialog : Form
         BuildCalibrationPage();
         BuildInteractionPage();
         BuildLearningPage();
+        BuildConsumptionPage();
         ApplySectionToolbar();
         LoadOptions();
         UpDownHeightWorkaround.Attach(this);
@@ -668,7 +669,8 @@ internal sealed partial class OptionsDialog : Form
                 ? TabletFrameMode.SessionStartLock
                 : TabletFrameMode.ContinuousMotion,
             AssumeStaticMountedDevice = _staticMountCheckBox.Checked,
-            Evaluation = ReadLearningOptions()
+            Evaluation = ReadLearningOptions(),
+            Consumption = ReadConsumptionOptions()
         };
 
         DialogResult = DialogResult.OK;

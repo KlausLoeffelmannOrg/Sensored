@@ -213,6 +213,11 @@ internal sealed record DemoOptions
     internal BackgroundEvaluationOptions Evaluation { get; init; } = new();
 
     /// <summary>
+    ///  Gets the fuel display, fill detection and consumption histogram preferences.
+    /// </summary>
+    internal ConsumptionOptions Consumption { get; init; } = new();
+
+    /// <summary>
     ///  Creates live fusion with the measured mount and optional drift model, never applying them to replay.
     /// </summary>
     internal IFusionEngine CreateFusionEngine(bool isReplay, LearnedModel? learned = null)

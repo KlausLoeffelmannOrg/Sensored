@@ -782,6 +782,35 @@ Traction-battery state-of-charge remains unavailable until a verified vehicle-sp
 Generic PID 5B and voltage are not battery state-of-charge. Trip distance is integrated once on
 the full-rate fusion owner using measurement time, remaining continuous across speed-source changes.
 
+### Fuel units, tank fills and consumption
+
+Double-click (double-tap) the fuel/battery instrument to cycle the fuel readout between
+**%**, **US gallons** and **liters**. Volumes use the `##0.0` format and are right-aligned, so the
+decimal point stays in one column as values change; the rail always shows the percentage and the
+battery part stays in percent. Gallons and liters show `---` until the tank capacity is known.
+The choice is saved with the other options.
+
+Sensored watches the median-filtered fuel level (PID 2F) for a **tank fill**: a rise of at least
+5 percentage points that then stops rising for 60 seconds. The last stable level is saved, so a
+fill made with the engine off is detected after OBD2 reconnects or the app restarts. When a fill
+settles on a live session, a non-modal question on the map asks whether to report the amount;
+**Report** opens a small dialog for the filled amount in liters or US gallons. The amount divided
+by the level rise teaches Sensored the tank capacity (averaged over fills, limited to 10–250 L);
+implausible reports are ignored with a status message. **Options → Consumption** can override the
+capacity, forget the learned value, and change the fill threshold and settle time.
+
+The **Consumption** tab in the lower-right quadrant shows the session (since sensors were started,
+together with the trip counter): fuel in tank, tank capacity, fuel used, distance, economy
+(L/100 km in % and liter modes, US mpg and miles in gallon mode), sportiness and battery-only
+driving time, plus a histogram of fuel used per block (default 5 minutes; 1–30 in
+**Options → Consumption**). Fuel use is integrated from the OBD2 fuel rate (PID 5E) when available,
+otherwise from mass air flow (PID 10, stoichiometric gasoline), otherwise estimated from the fuel
+level drop and tank capacity (hatched bars). **Sportiness** is the time-weighted mean of commanded
+and actual throttle while moving with the engine running; lower is more economical. When PID 5B is
+available, its value is drawn as a battery curve. Driving with the engine stopped (RPM 0) while a
+battery reading is available counts as pure battery operation with zero fuel use and is marked in
+green. Consumption tracking and fill prompts are live-only; replay does not change them.
+
 ### Reusing the Direct2D instruments
 
 The source-neutral types live in `WarpToolkit.WinForms.DirectX.Gauges`:
@@ -789,6 +818,9 @@ The source-neutral types live in `WarpToolkit.WinForms.DirectX.Gauges`:
 `D2DFuelBatteryGauge` are individual controls. Set `Value` in RPM, Celsius, or percent;
 the dual instrument uses `Value` for fuel and `BatteryValue` for battery. Supply `double.NaN`
 for unavailable or stale data. The numeric readout is not clamped; the tile extent is.
+For fuel instruments, `FuelUnit` (`Percent`, `UsGallons`, `Liters`) and `FuelCapacityLiters`
+switch the readout to a right-aligned `##0.0` volume; `D2DVehicleGaugePanel.InstrumentAt` hit-tests
+the instrument under a client point.
 
 For a custom dashboard, create `D2DGaugeVisual` models, add visuals to one `D2DControl`
 or `D2DForm`, and attach each model to its visual:
@@ -1278,8 +1310,8 @@ is deliberately limited to two ticks out and four ticks in, relative to the map'
 fit; the chosen offset is restored on the next start. Map rendering debug information is an option
 and is off by default.
 
-The lower part of the right column is a `FluentTabControl` with **Telemetry**, **Route sections**
-and **Debug** tabs. A toolbar toggle switches it to a side-by-side split view that shows the
+The lower part of the right column is a `FluentTabControl` with **Telemetry**, **Raw Data**,
+**Route sections**, **Raw OBD2**, **Consumption** and **Debug** tabs. A toolbar toggle switches it to a side-by-side split view that shows the
 telemetry group boxes next to the route sections and the debug log; the chosen mode is restored on
 the next start.
 

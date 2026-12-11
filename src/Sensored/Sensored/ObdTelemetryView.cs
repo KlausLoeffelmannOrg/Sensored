@@ -1,4 +1,5 @@
-﻿using WarpToolkit.Windows.Bluetooth;
+﻿using WarpToolkit.WinForms.DirectX.Gauges;
+using WarpToolkit.Windows.Bluetooth;
 
 namespace Sensored;
 
@@ -10,9 +11,24 @@ public sealed partial class ObdTelemetryView : UserControl
     {
         InitializeComponent();
         AutoScroll = false;
+        _gauges.MouseDoubleClick += OnGaugesDoubleClick;
     }
 
     internal event Action<int>? RpmScaleChanged;
+
+    /// <summary>
+    ///  Raised when the fuel instrument is double-clicked to cycle % → gal → L.
+    /// </summary>
+    internal event Action? FuelUnitCycleRequested;
+
+    private void OnGaugesDoubleClick(object? sender, MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left
+            && ReferenceEquals(_gauges.InstrumentAt(e.Location), _gauges.FuelAndBattery))
+        {
+            FuelUnitCycleRequested?.Invoke();
+        }
+    }
 
     private void OnRpmScaleCommand(object? sender, EventArgs e)
     {
@@ -22,9 +38,16 @@ public sealed partial class ObdTelemetryView : UserControl
         }
     }
 
-    internal void Present(ObdTelemetrySnapshot snapshot, DateTimeOffset now, int maximumRpm)
+    internal void Present(
+        ObdTelemetrySnapshot snapshot,
+        DateTimeOffset now,
+        int maximumRpm,
+        D2DFuelUnit fuelUnit = D2DFuelUnit.Percent,
+        double fuelCapacityLiters = double.NaN)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumRpm, 1000);
+        _gauges.FuelAndBattery.FuelUnit = fuelUnit;
+        _gauges.FuelAndBattery.FuelCapacityLiters = fuelCapacityLiters;
         _gauges.Rpm.Maximum = maximumRpm;
         _gauges.Rpm.Value = ReadMetric(snapshot.Readings.Rpm, snapshot.Connected, now, 3d);
         _gauges.Rpm.SecondaryValue = ReadMetric(

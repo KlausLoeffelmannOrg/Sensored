@@ -63,6 +63,13 @@ internal static class DemoSettings
     internal const string EvaluationThrottlePercentKey = "Learning.ThrottlePercent";
     internal const string EvaluationPriorityKey = "Learning.Priority";
     internal const string ApplyLearnedModelKey = "Learning.ApplyLearnedModel";
+    internal const string FuelUnitKey = "Consumption.FuelUnit";
+    internal const string ConsumptionBlockMinutesKey = "Consumption.BlockMinutes";
+    internal const string FillThresholdPercentKey = "Consumption.FillThresholdPercent";
+    internal const string FillSettleSecondsKey = "Consumption.FillSettleSeconds";
+    internal const string TankCapacityOverrideKey = "Consumption.TankCapacityOverrideLiters";
+    internal const string LearnedTankCapacityKey = "Consumption.LearnedTankCapacityLiters";
+    internal const string LastFuelLevelKey = "Consumption.LastFuelLevelPercent";
 
     /// <summary>
     ///  Applies saved display, source, route, and recording choices onto <paramref name="options"/>.
@@ -213,7 +220,8 @@ internal static class DemoSettings
                 ThrottlePercent = Math.Clamp(settings.Get(EvaluationThrottlePercentKey, evaluation.ThrottlePercent), 5, 100),
                 Priority = Enum.IsDefined(priority) ? priority : evaluation.Priority,
                 ApplyLearnedModel = settings.Get(ApplyLearnedModelKey, evaluation.ApplyLearnedModel)
-            }
+            },
+            Consumption = ReadConsumption(settings, options.Consumption)
         };
     }
 
@@ -277,6 +285,73 @@ internal static class DemoSettings
         settings.Set(EvaluationThrottlePercentKey, options.Evaluation.ThrottlePercent);
         settings.Set(EvaluationPriorityKey, options.Evaluation.Priority);
         settings.Set(ApplyLearnedModelKey, options.Evaluation.ApplyLearnedModel);
+        settings.Set(FuelUnitKey, options.Consumption.FuelUnit);
+        settings.Set(ConsumptionBlockMinutesKey, options.Consumption.BlockMinutes);
+        settings.Set(FillThresholdPercentKey, options.Consumption.FillThresholdPercent);
+        settings.Set(FillSettleSecondsKey, options.Consumption.FillSettleSeconds);
+        settings.Set(TankCapacityOverrideKey, options.Consumption.TankCapacityOverrideLiters);
+    }
+
+    /// <summary>
+    ///  Reads the learned tank capacity and the last stable fuel level; zero means unknown.
+    /// </summary>
+    internal static (double LearnedCapacityLiters, double LastFuelLevelPercent) LoadFuelState(
+        IUserSettingsService? settings)
+    {
+        if (settings is null)
+        {
+            return (double.NaN, double.NaN);
+        }
+
+        double learned = settings.Get(LearnedTankCapacityKey, 0d);
+        double level = settings.Get(LastFuelLevelKey, -1d);
+
+        return (
+            double.IsFinite(learned) && learned > 0d ? learned : double.NaN,
+            double.IsFinite(level) && level is >= 0d and <= 100d ? level : double.NaN);
+    }
+
+    /// <summary>
+    ///  Writes the learned tank capacity and the last stable fuel level.
+    /// </summary>
+    internal static void SaveFuelState(
+        IUserSettingsService? settings, double learnedCapacityLiters, double lastFuelLevelPercent)
+    {
+        if (settings is null)
+        {
+            return;
+        }
+
+        settings.Set(
+            LearnedTankCapacityKey,
+            double.IsFinite(learnedCapacityLiters) ? learnedCapacityLiters : 0d);
+        settings.Set(
+            LastFuelLevelKey,
+            double.IsFinite(lastFuelLevelPercent) ? lastFuelLevelPercent : -1d);
+    }
+
+    private static ConsumptionOptions ReadConsumption(IUserSettingsService settings, ConsumptionOptions fallback)
+    {
+        WarpToolkit.WinForms.DirectX.Gauges.D2DFuelUnit unit = settings.Get(FuelUnitKey, fallback.FuelUnit);
+        double threshold = settings.Get(FillThresholdPercentKey, fallback.FillThresholdPercent);
+        double capacity = settings.Get(TankCapacityOverrideKey, fallback.TankCapacityOverrideLiters);
+
+        return fallback with
+        {
+            FuelUnit = Enum.IsDefined(unit) ? unit : fallback.FuelUnit,
+            BlockMinutes = Math.Clamp(
+                settings.Get(ConsumptionBlockMinutesKey, fallback.BlockMinutes),
+                ConsumptionOptions.MinimumBlockMinutes,
+                ConsumptionOptions.MaximumBlockMinutes),
+            FillThresholdPercent = double.IsFinite(threshold)
+                ? Math.Clamp(threshold, 1d, 50d)
+                : fallback.FillThresholdPercent,
+            FillSettleSeconds = Math.Clamp(settings.Get(FillSettleSecondsKey, fallback.FillSettleSeconds), 10, 600),
+            TankCapacityOverrideLiters = double.IsFinite(capacity)
+                && capacity is >= FuelTank.MinimumCapacityLiters and <= FuelTank.MaximumCapacityLiters
+                    ? capacity
+                    : 0d
+        };
     }
 
     private static SensorReferenceFrame ReadSensorFrame(

@@ -598,6 +598,8 @@ public sealed class FusionSetupAppTests
             Assert.Same(rawView, tabs.CurrentTab);
             Invoke(form, "PresentRawObd");
             Assert.Contains("7E8 03 41 0D 10", messages.Text);
+            tabs.CurrentTabIndex = 4;
+            Assert.Same(Field<UserControl>(form, "_consumptionTabHost"), tabs.CurrentTab);
             tabs.CurrentTabIndex = 0;
             string retained = messages.Text;
             collector.Publish(new(DateTimeOffset.UtcNow, "RX", "Not on screen yet"));

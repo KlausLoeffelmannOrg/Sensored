@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using WarpToolkit.Sensors.Fusion;
+using WarpToolkit.WinForms.DirectX.Gauges;
 using WarpToolkit.WinForms.Extensions.UI;
 using WarpToolkit.WinForms.Symbols;
 using WarpToolkit.Windows.Bluetooth;
@@ -304,7 +305,9 @@ public partial class MainForm
         DateTimeOffset now = _obdReplayActive
             ? new DateTimeOffset(Interlocked.Read(ref _obdReplayTimeTicks), TimeSpan.Zero)
             : DateTimeOffset.UtcNow;
-        _obdView.Present(snapshot, now, _options.MaximumRpm);
+        (D2DFuelUnit fuelUnit, double fuelCapacity) = FuelDisplay;
+        _obdView.Present(snapshot, now, _options.MaximumRpm, fuelUnit, fuelCapacity);
+        ObserveConsumption(snapshot, now);
         if (_speedometer.TripKilometers != _vehicleTrip.Kilometers)
         {
             _speedometer.SetTripKilometers(_vehicleTrip.Kilometers);

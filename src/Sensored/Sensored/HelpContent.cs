@@ -129,6 +129,10 @@ internal static class HelpContent
 
         With **Apply learned results to live fusion and road quiz** enabled, the next live drive can hold the horizon and gravity-compensated acceleration beyond the approximately 23-second baseline when a vehicle mount and an applicable drift model are available. The next road quiz can adjust confidence and wait longer before asking frequently rejected questions. The model does not learn a mount, store gravity or sensor bias, or change replay.
 
+        ## Fuel, tank fills and consumption
+
+        Double-tap the fuel/battery instrument to cycle the fuel readout between **%**, **US gallons** and **liters** (`##0.0`, decimal-aligned). Volumes stay `---` until the tank capacity is known. When the fuel level rises by at least 5 points and then stays put for 60 seconds, a question on the map offers to **Report** the filled amount; the amount teaches Sensored the tank capacity. Fills made with the engine off are detected after reconnecting. The **Consumption** tab shows the session's fuel used, distance, economy (L/100 km, or US mpg in gallon mode), sportiness (average commanded and actual throttle; lower is more economical), battery-only driving and a histogram per block. **Tools → Options → Consumption** sets the block length, fill threshold, settle time and an optional tank capacity. Consumption is tracked for live drives only.
+
         ## Map status and privacy
 
         **OSM** means OpenStreetMap. Online tiles require explicit consent and reveal the viewed area to the tile provider. When offline, loading, or unavailable, the route and marker remain visible. This local help document makes no network or location requests.
