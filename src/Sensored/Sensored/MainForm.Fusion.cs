@@ -149,6 +149,7 @@ public partial class MainForm
             _fusionSession.Processing += OnObdFusionInput;
             _fusionSession.Processed += OnVehicleFusionProcessed;
             _vehicleTrip = new VehicleTripAccumulator();
+            ResetConsumptionSession();
             _referenceSpeed = new SensorReferenceSpeed();
             _lastFusionEstimate = null;
             _displayedFusionSequence = -1;

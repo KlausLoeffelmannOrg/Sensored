@@ -91,6 +91,7 @@ partial class MainForm
         _bottomTabControl = new FluentTabControl();
         _telemetryTabHost = new TelemetryTabView();
         _routeSectionTabHost = new RouteSectionTabView();
+        _consumptionTabHost = new ConsumptionTabView();
         _debugTabHost = new DebugTabView();
         _statusStrip = new SymbolStatusStrip();
         _rawObdTabHost = new TabViews.ObdRawTabView();
@@ -685,6 +686,7 @@ partial class MainForm
         _bottomPanel.Controls.Add(_bottomTabControl);
         _bottomPanel.Controls.Add(_telemetryTabHost);
         _bottomPanel.Controls.Add(_routeSectionTabHost);
+        _bottomPanel.Controls.Add(_consumptionTabHost);
         _bottomPanel.Controls.Add(_debugTabHost);
         _bottomPanel.Dock = DockStyle.Fill;
         _bottomPanel.Location = new Point(992, 415);
@@ -723,6 +725,16 @@ partial class MainForm
         _routeSectionTabHost.Name = "_routeSectionTabHost";
         _routeSectionTabHost.Size = new Size(964, 576);
         _routeSectionTabHost.TabIndex = 2;
+        // 
+        // _consumptionTabHost
+        // 
+        _consumptionTabHost.AccessibleName = "Consumption";
+        _consumptionTabHost.Dock = DockStyle.Fill;
+        _consumptionTabHost.Location = new Point(0, 0);
+        _consumptionTabHost.Margin = new Padding(5, 6, 5, 6);
+        _consumptionTabHost.Name = "_consumptionTabHost";
+        _consumptionTabHost.Size = new Size(964, 576);
+        _consumptionTabHost.TabIndex = 4;
         // 
         // _debugTabHost
         // 
@@ -1097,6 +1109,7 @@ partial class MainForm
     private FluentTabControl _bottomTabControl;
     private TelemetryTabView _telemetryTabHost;
     private RouteSectionTabView _routeSectionTabHost;
+    private ConsumptionTabView _consumptionTabHost;
     private DebugTabView _debugTabHost;
     private SymbolStatusStrip _statusStrip;
     private TabViews.ObdRawTabView _rawObdTabHost;

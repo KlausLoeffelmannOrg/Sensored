@@ -1,0 +1,384 @@
+﻿namespace Sensored;
+
+/// <summary>
+///  Identifies how the fuel volume of a block was obtained.
+/// </summary>
+internal enum ConsumptionSource
+{
+    /// <summary>
+    ///  No usable data.
+    /// </summary>
+    None,
+
+    /// <summary>
+    ///  Integrated from the reported engine fuel rate (PID 5E).
+    /// </summary>
+    FuelRate,
+
+    /// <summary>
+    ///  Estimated from mass air flow (PID 10) with a stoichiometric gasoline mixture.
+    /// </summary>
+    AirFlow,
+
+    /// <summary>
+    ///  Derived from the drop in fuel level and the tank capacity.
+    /// </summary>
+    FuelLevel,
+
+    /// <summary>
+    ///  The engine was stopped throughout; only battery operation or standstill.
+    /// </summary>
+    Battery
+}
+
+/// <summary>
+///  Contains one held set of OBD values; NaN marks unavailable or stale measurements.
+/// </summary>
+internal readonly record struct ConsumptionSample(
+    DateTimeOffset Time,
+    double SpeedKph,
+    double Rpm,
+    double FuelLevelPercent,
+    double FuelRateLitersPerHour,
+    double MassAirFlowGramsPerSecond,
+    double CommandedThrottlePercent,
+    double ActualThrottlePercent,
+    double BatteryPercent);
+
+/// <summary>
+///  Summarizes fuel use, distance, driving style and battery state for a span of time.
+/// </summary>
+internal sealed record ConsumptionBlock(
+    DateTimeOffset Start,
+    TimeSpan Duration,
+    double Liters,
+    double Kilometers,
+    double SportinessPercent,
+    double BatteryStartPercent,
+    double BatteryEndPercent,
+    TimeSpan PureBatteryTime,
+    ConsumptionSource Source)
+{
+    /// <summary>
+    ///  Gets the economy in L/100 km or US mpg for the selected unit, or NaN.
+    /// </summary>
+    internal double Economy(WarpToolkit.WinForms.DirectX.Gauges.D2DFuelUnit unit)
+        => FuelUnits.Economy(Liters, Kilometers, unit);
+}
+
+/// <summary>
+///  Integrates fuel use per minute and aggregates it into blocks of any whole-minute length.
+/// </summary>
+/// <remarks>
+///  Fuel flow prefers PID 5E, then mass air flow. While moving with the engine stopped and a battery
+///  reading available, the vehicle runs on its battery and fuel flow is zero. Blocks lacking flow data
+///  fall back to the smoothed fuel-level drop, which requires a known tank capacity.
+/// </remarks>
+internal sealed class ConsumptionTracker
+{
+    /// <summary>
+    ///  Gets the air-fuel ratio of a stoichiometric gasoline mixture.
+    /// </summary>
+    internal const double StoichiometricAirFuelRatio = 14.7d;
+
+    /// <summary>
+    ///  Gets the gasoline density in grams per liter.
+    /// </summary>
+    internal const double FuelDensityGramsPerLiter = 745d;
+
+    private const double MovingKph = 1d;
+    private const double EngineRunningRpm = 50d;
+    private const int LevelWindowSize = 5;
+    private static readonly TimeSpan s_maximumGap = TimeSpan.FromSeconds(10);
+
+    private readonly TimeSpan _sliceLength;
+    private readonly List<Slice> _slices = [];
+    private readonly List<double> _levelWindow = [];
+    private ConsumptionSample? _previous;
+    private DateTimeOffset _sessionStart;
+
+    /// <summary>
+    ///  Creates an empty tracker.
+    /// </summary>
+    /// <param name="sliceLength">The aggregation granularity; blocks are whole multiples of it.</param>
+    internal ConsumptionTracker(TimeSpan? sliceLength = null)
+    {
+        _sliceLength = sliceLength ?? TimeSpan.FromMinutes(1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_sliceLength, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    ///  Gets a counter that changes whenever integrated data changes.
+    /// </summary>
+    internal int Version { get; private set; }
+
+    /// <summary>
+    ///  Gets whether any sample was observed.
+    /// </summary>
+    internal bool HasData
+        => _slices.Count > 0;
+
+    /// <summary>
+    ///  Clears the session.
+    /// </summary>
+    internal void Reset()
+    {
+        _slices.Clear();
+        _levelWindow.Clear();
+        _previous = null;
+        Version++;
+    }
+
+    /// <summary>
+    ///  Integrates the time since the previous sample using the current sample's held values.
+    /// </summary>
+    internal void Observe(ConsumptionSample sample)
+    {
+        if (_previous is not { } previous)
+        {
+            _sessionStart = sample.Time;
+            _previous = sample;
+            SliceAt(sample.Time).Observe(sample, SmoothedLevel(sample.FuelLevelPercent));
+            Version++;
+
+            return;
+        }
+
+        TimeSpan elapsed = sample.Time - previous.Time;
+        if (elapsed <= TimeSpan.Zero)
+        {
+            return;
+        }
+
+        _previous = sample;
+        Slice slice = SliceAt(sample.Time);
+        slice.Observe(sample, SmoothedLevel(sample.FuelLevelPercent));
+        slice.LastTime = sample.Time;
+        Version++;
+        if (elapsed > s_maximumGap)
+        {
+            return;
+        }
+
+        double seconds = elapsed.TotalSeconds;
+        if (double.IsFinite(sample.SpeedKph) && double.IsFinite(previous.SpeedKph))
+        {
+            slice.Kilometers += (sample.SpeedKph + previous.SpeedKph) / 2d * seconds / 3600d;
+        }
+
+        bool moving = double.IsFinite(sample.SpeedKph) && sample.SpeedKph > MovingKph;
+        bool engineStopped = double.IsFinite(sample.Rpm) && sample.Rpm < EngineRunningRpm;
+        bool engineRunning = double.IsFinite(sample.Rpm) && sample.Rpm >= EngineRunningRpm;
+        if (moving && engineStopped && double.IsFinite(sample.BatteryPercent))
+        {
+            slice.PureBatterySeconds += seconds;
+            slice.BatterySeconds += seconds;
+        }
+        else if (engineStopped)
+        {
+            slice.BatterySeconds += seconds;
+        }
+        else if (double.IsFinite(sample.FuelRateLitersPerHour))
+        {
+            slice.MeasuredLiters += sample.FuelRateLitersPerHour * seconds / 3600d;
+            slice.FuelRateSeconds += seconds;
+        }
+        else if (double.IsFinite(sample.MassAirFlowGramsPerSecond))
+        {
+            slice.MeasuredLiters += sample.MassAirFlowGramsPerSecond * seconds
+                / (StoichiometricAirFuelRatio * FuelDensityGramsPerLiter);
+            slice.AirFlowSeconds += seconds;
+        }
+        else
+        {
+            slice.UnknownSeconds += seconds;
+        }
+
+        double throttle = MeanOfFinite(sample.CommandedThrottlePercent, sample.ActualThrottlePercent);
+        if (moving && engineRunning && double.IsFinite(throttle))
+        {
+            slice.ThrottleSum += throttle * seconds;
+            slice.ThrottleSeconds += seconds;
+        }
+    }
+
+    /// <summary>
+    ///  Aggregates the session into consecutive blocks; the last block may be partial.
+    /// </summary>
+    /// <param name="blockLength">The block length; rounded down to whole slices, at least one.</param>
+    /// <param name="capacityLiters">The tank capacity for fuel-level fallback, or NaN.</param>
+    internal IReadOnlyList<ConsumptionBlock> Blocks(TimeSpan blockLength, double capacityLiters)
+    {
+        int slicesPerBlock = Math.Max(1, (int)(blockLength.Ticks / _sliceLength.Ticks));
+        TimeSpan length = _sliceLength * slicesPerBlock;
+        List<ConsumptionBlock> blocks = [];
+        IGrouping<long, Slice>[] groups = [.. _slices.GroupBy(slice => slice.Index / slicesPerBlock)];
+        for (int index = 0; index < groups.Length; index++)
+        {
+            DateTimeOffset start = _sessionStart + length * groups[index].Key;
+            bool complete = index < groups.Length - 1;
+            blocks.Add(Aggregate(start, length, [.. groups[index]], capacityLiters, complete));
+        }
+
+        return blocks;
+    }
+
+    /// <summary>
+    ///  Aggregates the whole session, or returns <see langword="null"/> without data.
+    /// </summary>
+    internal ConsumptionBlock? Session(double capacityLiters)
+        => _slices.Count == 0
+            ? null
+            : Aggregate(_sessionStart, TimeSpan.MaxValue, _slices, capacityLiters, complete: false);
+
+    private static ConsumptionBlock Aggregate(
+        DateTimeOffset start,
+        TimeSpan length,
+        IReadOnlyList<Slice> slices,
+        double capacityLiters,
+        bool complete)
+    {
+        double measuredLiters = slices.Sum(slice => slice.MeasuredLiters);
+        double fuelRateSeconds = slices.Sum(slice => slice.FuelRateSeconds);
+        double airFlowSeconds = slices.Sum(slice => slice.AirFlowSeconds);
+        double batterySeconds = slices.Sum(slice => slice.BatterySeconds);
+        double unknownSeconds = slices.Sum(slice => slice.UnknownSeconds);
+        double measuredSeconds = fuelRateSeconds + airFlowSeconds + batterySeconds;
+        double throttleSeconds = slices.Sum(slice => slice.ThrottleSeconds);
+        double levelStart = slices.Select(slice => slice.LevelStart).FirstOrDefault(double.IsFinite, double.NaN);
+        double levelEnd = slices.Select(slice => slice.LevelEnd).LastOrDefault(double.IsFinite, double.NaN);
+
+        double liters;
+        ConsumptionSource source;
+        if (unknownSeconds > measuredSeconds)
+        {
+            liters = double.IsFinite(levelStart) && double.IsFinite(levelEnd)
+                ? Math.Max(0d, levelStart - levelEnd) * capacityLiters / 100d
+                : double.NaN;
+            source = ConsumptionSource.FuelLevel;
+        }
+        else if (measuredSeconds > 0d)
+        {
+            double fuelSeconds = fuelRateSeconds + airFlowSeconds;
+            liters = fuelSeconds > 0d && unknownSeconds > 0d
+                ? measuredLiters + measuredLiters / measuredSeconds * unknownSeconds
+                : measuredLiters;
+            source = fuelSeconds == 0d
+                ? ConsumptionSource.Battery
+                : fuelRateSeconds >= airFlowSeconds
+                    ? ConsumptionSource.FuelRate
+                    : ConsumptionSource.AirFlow;
+        }
+        else
+        {
+            liters = double.NaN;
+            source = ConsumptionSource.None;
+        }
+
+        DateTimeOffset last = slices[^1].LastTime;
+        TimeSpan observed = last - start;
+        TimeSpan duration = complete || observed >= length
+            ? length
+            : observed;
+
+        return new ConsumptionBlock(
+            Start: start,
+            Duration: duration < TimeSpan.Zero ? TimeSpan.Zero : duration,
+            Liters: liters,
+            Kilometers: slices.Sum(slice => slice.Kilometers),
+            SportinessPercent: throttleSeconds > 0d
+                ? slices.Sum(slice => slice.ThrottleSum) / throttleSeconds
+                : double.NaN,
+            BatteryStartPercent: slices.Select(slice => slice.BatteryStart).FirstOrDefault(double.IsFinite, double.NaN),
+            BatteryEndPercent: slices.Select(slice => slice.BatteryEnd).LastOrDefault(double.IsFinite, double.NaN),
+            PureBatteryTime: TimeSpan.FromSeconds(slices.Sum(slice => slice.PureBatterySeconds)),
+            Source: source);
+    }
+
+    private Slice SliceAt(DateTimeOffset time)
+    {
+        long index = Math.Max(0L, (time - _sessionStart).Ticks / _sliceLength.Ticks);
+        if (_slices.Count > 0 && _slices[^1].Index == index)
+        {
+            return _slices[^1];
+        }
+
+        Slice slice = new(index) { LastTime = time };
+        _slices.Add(slice);
+
+        return slice;
+    }
+
+    private double SmoothedLevel(double percent)
+    {
+        if (!double.IsFinite(percent))
+        {
+            return double.NaN;
+        }
+
+        _levelWindow.Add(percent);
+        if (_levelWindow.Count > LevelWindowSize)
+        {
+            _levelWindow.RemoveAt(0);
+        }
+
+        double[] sorted = [.. _levelWindow];
+        Array.Sort(sorted);
+
+        return sorted[sorted.Length / 2];
+    }
+
+    private static double MeanOfFinite(double first, double second)
+        => (double.IsFinite(first), double.IsFinite(second)) switch
+        {
+            (true, true) => (first + second) / 2d,
+            (true, false) => first,
+            (false, true) => second,
+            _ => double.NaN
+        };
+
+    /// <summary>
+    ///  Accumulates one slice of the session.
+    /// </summary>
+    private sealed class Slice(long index)
+    {
+        internal long Index { get; } = index;
+        internal DateTimeOffset LastTime { get; set; }
+        internal double MeasuredLiters { get; set; }
+        internal double FuelRateSeconds { get; set; }
+        internal double AirFlowSeconds { get; set; }
+        internal double BatterySeconds { get; set; }
+        internal double PureBatterySeconds { get; set; }
+        internal double UnknownSeconds { get; set; }
+        internal double Kilometers { get; set; }
+        internal double ThrottleSum { get; set; }
+        internal double ThrottleSeconds { get; set; }
+        internal double LevelStart { get; private set; } = double.NaN;
+        internal double LevelEnd { get; private set; } = double.NaN;
+        internal double BatteryStart { get; private set; } = double.NaN;
+        internal double BatteryEnd { get; private set; } = double.NaN;
+
+        internal void Observe(ConsumptionSample sample, double smoothedLevel)
+        {
+            if (double.IsFinite(smoothedLevel))
+            {
+                if (double.IsNaN(LevelStart))
+                {
+                    LevelStart = smoothedLevel;
+                }
+
+                LevelEnd = smoothedLevel;
+            }
+
+            if (double.IsFinite(sample.BatteryPercent))
+            {
+                if (double.IsNaN(BatteryStart))
+                {
+                    BatteryStart = sample.BatteryPercent;
+                }
+
+                BatteryEnd = sample.BatteryPercent;
+            }
+        }
+    }
+}
