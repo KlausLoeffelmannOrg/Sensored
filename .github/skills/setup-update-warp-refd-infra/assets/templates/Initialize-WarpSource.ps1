@@ -17,6 +17,11 @@
     An existing clone is only fetched. When it is on a different branch than WarpSourceBranch,
     the script warns; with -SwitchBranch it switches, but only when the clone has no local changes.
 
+    WarpSourceBranch is resolved flexibly: when it is empty, the default branch of the WARP
+    remote (normally main) is used. When it names a branch that exists neither on the remote nor
+    locally in the clone or the seed repository (typically a feature branch that was merged and
+    deleted), the script warns and falls back to the remote's default branch.
+
     Before cloning, the script makes sure the toolchain is in place: it installs dotnetup
     (https://aka.ms/dotnetup) when missing, then checks that the latest released SDK of each
     channel in DotNetChannels is available, either machine-wide or in the dotnetup-managed
@@ -244,7 +249,63 @@ if (-not $Destination -and [string]::IsNullOrWhiteSpace($refsRoot)) {
 
 $target = [IO.Path]::GetFullPath($(if ($Destination) { $Destination } else { $refsRoot }))
 $url = $properties.WarpSourceRepositoryUrl
-$branch = $properties.WarpSourceBranch
+$branch = "$($properties.WarpSourceBranch)".Trim()
+
+if (-not $PSBoundParameters.ContainsKey('SeedRepository')) {
+    $SeedRepository = Join-Path (Split-Path -Parent $repoRoot) 'WARP'
+}
+
+function Get-RemoteDefaultBranch([string]$Url) {
+    $lines = git ls-remote --symref $Url HEAD 2> $null
+    if ($LASTEXITCODE -eq 0) {
+        foreach ($line in $lines) {
+            if ($line -match '^ref:\s+refs/heads/(\S+)\s+HEAD') {
+                return $Matches[1]
+            }
+        }
+    }
+
+    return $null
+}
+
+function Test-RemoteBranch([string]$Url, [string]$Branch) {
+    # $true/$false when the remote answered, $null when it could not be reached.
+    $lines = git ls-remote --heads $Url "refs/heads/$Branch" 2> $null
+    if ($LASTEXITCODE -ne 0) {
+        return $null
+    }
+
+    return [bool]($lines | Where-Object { $_ })
+}
+
+function Test-LocalBranch([string]$Repository, [string]$Branch) {
+    return $Repository `
+        -and (Test-Path -LiteralPath (Join-Path $Repository '.git')) `
+        -and (Test-GitRef $Repository "refs/heads/$Branch")
+}
+
+# WarpSourceBranch is flexible: empty means "the default branch of the WARP remote", and a branch
+# that no longer exists anywhere (typically a feature branch merged and deleted) falls back to it.
+if (-not $branch) {
+    $branch = Get-RemoteDefaultBranch $url
+    if (-not $branch) {
+        throw "WarpSourceBranch is empty and the default branch of $url cannot be determined. Set WarpSourceBranch in Directory.Build.props or check the network."
+    }
+
+    Write-Host "WarpSourceBranch is not set; using the default branch '$branch' of $url."
+}
+elseif ((Test-RemoteBranch $url $branch) -eq $false `
+    -and -not (Test-LocalBranch $target $branch) `
+    -and -not (Test-LocalBranch $SeedRepository $branch)) {
+    $defaultBranch = Get-RemoteDefaultBranch $url
+    if (-not $defaultBranch) {
+        throw "Branch $branch does not exist on $url, and the default branch cannot be determined. Fix WarpSourceBranch in Directory.Build.props."
+    }
+
+    Write-Warning ("Branch '$branch' no longer exists on $url (merged and deleted?); using the default branch '$defaultBranch'. " +
+        "Update WarpSourceBranch in Directory.Build.props (leave it empty to always follow the default branch).")
+    $branch = $defaultBranch
+}
 
 function Switch-CloneBranch([string]$Repository, [string]$Branch) {
     if (Test-GitRef $Repository "refs/heads/$Branch") {
@@ -293,10 +354,6 @@ if (Test-Path -LiteralPath $gitMarker -PathType Container) {
 
 if ((Test-Path -LiteralPath $target) -and (Get-ChildItem -LiteralPath $target -Force | Select-Object -First 1)) {
     throw "$target exists and is not empty, but is not a Git repository."
-}
-
-if (-not $PSBoundParameters.ContainsKey('SeedRepository')) {
-    $SeedRepository = Join-Path (Split-Path -Parent $repoRoot) 'WARP'
 }
 
 $seeded = -not [string]::IsNullOrWhiteSpace($SeedRepository) `

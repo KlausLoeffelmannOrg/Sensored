@@ -2,7 +2,9 @@
   <PropertyGroup>
     <SensoredRoot>$(MSBuildThisFileDirectory)</SensoredRoot>
     <WarpSourceRepositoryUrl>https://github.com/KlausLoeffelmannOrg/WARP.git</WarpSourceRepositoryUrl>
-    <WarpSourceBranch>feature/bluedriver-obd-adapter</WarpSourceBranch>
+    <!-- WARP branch for the dedicated clone (Initialize-WarpSource.cmd). Empty = the WARP remote's
+         default branch (main); set a feature/integration branch only while the app needs unmerged WARP work. -->
+    <WarpSourceBranch>main</WarpSourceBranch>
     <WarpRefsRoot>$([MSBuild]::NormalizeDirectory('$(SensoredRoot)', '..', 'git-refs', 'Sensored', 'WARP'))</WarpRefsRoot>
     <WarpRootFromDefaults Condition="'$(WarpRoot)' == '' And '$(UsePackageDependency)' != 'true'">true</WarpRootFromDefaults>
     <WarpRoot Condition="'$(WarpRoot)' == ''">$(WarpRefsRoot)</WarpRoot>
