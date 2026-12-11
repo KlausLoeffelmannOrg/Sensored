@@ -6,7 +6,10 @@
          Package mode: WARP NuGet packages from the sources in nuget.config.
          Precedence: -p:UsePackageDependency=true|false, then the solution name
          ({Solution}.Dev.slnx = source, {Solution}.slnx = packages), then clone presence.
-         -p:WarpRoot=... points source mode at another checkout. -->
+         -p:WarpRoot=... points source mode at another checkout.
+         WarpSourceBranch: empty = the WARP remote's default branch (main). Set a feature or
+         integration/<repo> branch only while the app needs unmerged WARP work; once that branch is
+         merged and deleted, Initialize-WarpSource.cmd warns and falls back to the default branch. -->
     <WarpSourceRepositoryUrl>https://github.com/KlausLoeffelmannOrg/WARP.git</WarpSourceRepositoryUrl>
     <WarpSourceBranch>main</WarpSourceBranch>
 

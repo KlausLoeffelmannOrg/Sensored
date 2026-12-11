@@ -26,7 +26,12 @@ An app repository consumes WARP in exactly two ways, selected per build:
 
 The dedicated clone is an **independent full clone** (not a submodule, not a
 worktree of a shared `..\WARP`), on the branch the app needs
-(`WarpSourceBranch`, often an `integration/<repo>` branch). Each app evolves its
+(`WarpSourceBranch`). Prefer `main`, or leave `WarpSourceBranch` empty to follow
+the WARP remote's default branch. Use a feature or `integration/<repo>` branch
+only while the app depends on unmerged WARP work, and switch back to `main`
+once it is merged. When the configured branch exists neither on the remote nor
+locally in the clone/seed (merged and deleted), `Initialize-WarpSource.cmd`
+warns and falls back to the default branch instead of failing. Each app evolves its
 WARP checkout without disturbing other repos. Nothing about it is stored in git
 metadata; `Directory.Build.props` declares URL/branch, and
 `Initialize-WarpSource.cmd` materializes it. On an existing clone the script warns
