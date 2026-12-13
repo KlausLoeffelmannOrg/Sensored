@@ -292,7 +292,7 @@ partial class OptionsDialog
         _sourcePage.Location = new Point(8, 51);
         _sourcePage.Margin = new Padding(7, 7, 7, 7);
         _sourcePage.Name = "_sourcePage";
-        _sourcePage.Padding = new Padding(17, 20, 17, 20);
+        _sourceLayout.Padding = new Padding(17, 20, 17, 20);
         _sourcePage.Size = new Size(1479, 974);
         _sourcePage.TabIndex = 0;
         _sourcePage.Text = "Source";
@@ -547,7 +547,7 @@ partial class OptionsDialog
         _sensorsPage.Location = new Point(8, 51);
         _sensorsPage.Margin = new Padding(7, 7, 7, 7);
         _sensorsPage.Name = "_sensorsPage";
-        _sensorsPage.Padding = new Padding(17, 20, 17, 20);
+        _sensorsLayout.Padding = new Padding(17, 20, 17, 20);
         _sensorsPage.Size = new Size(1479, 974);
         _sensorsPage.TabIndex = 5;
         _sensorsPage.Text = "Sensors";
@@ -765,7 +765,7 @@ partial class OptionsDialog
         _displayPage.Location = new Point(8, 46);
         _displayPage.Margin = new Padding(7, 7, 7, 7);
         _displayPage.Name = "_displayPage";
-        _displayPage.Padding = new Padding(17, 20, 17, 20);
+        _displayLayout.Padding = new Padding(17, 20, 17, 20);
         _displayPage.Size = new Size(1478, 977);
         _displayPage.TabIndex = 1;
         _displayPage.Text = "Display";
@@ -1101,7 +1101,7 @@ partial class OptionsDialog
         _mapPage.Location = new Point(8, 46);
         _mapPage.Margin = new Padding(7, 7, 7, 7);
         _mapPage.Name = "_mapPage";
-        _mapPage.Padding = new Padding(17, 20, 17, 20);
+        _mapLayout.Padding = new Padding(17, 20, 17, 20);
         _mapPage.Size = new Size(1478, 977);
         _mapPage.TabIndex = 2;
         _mapPage.Text = "Map / route";
@@ -1218,7 +1218,7 @@ partial class OptionsDialog
         _recordingPage.Location = new Point(8, 46);
         _recordingPage.Margin = new Padding(7, 7, 7, 7);
         _recordingPage.Name = "_recordingPage";
-        _recordingPage.Padding = new Padding(17, 20, 17, 20);
+        _recordingLayout.Padding = new Padding(17, 20, 17, 20);
         _recordingPage.Size = new Size(1478, 977);
         _recordingPage.TabIndex = 3;
         _recordingPage.Text = "Recording";
@@ -1419,7 +1419,7 @@ partial class OptionsDialog
         _replayPage.Location = new Point(8, 46);
         _replayPage.Margin = new Padding(7, 7, 7, 7);
         _replayPage.Name = "_replayPage";
-        _replayPage.Padding = new Padding(17, 20, 17, 20);
+        _replayLayout.Padding = new Padding(17, 20, 17, 20);
         _replayPage.Size = new Size(1478, 977);
         _replayPage.TabIndex = 4;
         _replayPage.Text = "Replay";
@@ -1517,7 +1517,7 @@ partial class OptionsDialog
         _bluetoothPage.Text = "Bluetooth";
         _bluetoothPage.AutoScroll = true;
         _bluetoothPage.Name = "_bluetoothPage";
-        _bluetoothPage.Padding = new Padding(12);
+        _bluetoothLayout.Padding = new Padding(12);
         _bluetoothPage.Controls.Add(_bluetoothLayout);
         _bluetoothSectionButton.Text = "Bluetooth";
         _bluetoothSectionButton.Name = "_bluetoothSectionButton";

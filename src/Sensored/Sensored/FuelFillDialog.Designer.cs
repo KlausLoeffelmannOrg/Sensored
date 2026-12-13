@@ -69,6 +69,7 @@ partial class FuelFillDialog
         _layout.Dock = DockStyle.Top;
         _layout.Location = new Point(12, 12);
         _layout.Name = "_layout";
+        _layout.Padding = new Padding(12);
         _layout.RowCount = 7;
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -297,7 +298,6 @@ partial class FuelFillDialog
         _contentViewport.AutoScroll = true;
         _contentViewport.Dock = DockStyle.Fill;
         _contentViewport.Name = "_contentViewport";
-        _contentViewport.Padding = new Padding(12);
         _contentViewport.Controls.Add(_layout);
         AutoScroll = false;
         AutoSize = false;

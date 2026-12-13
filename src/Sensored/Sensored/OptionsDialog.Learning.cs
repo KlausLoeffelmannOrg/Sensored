@@ -141,7 +141,6 @@ internal sealed partial class OptionsDialog
             Name = "_learningPage",
             Text = "Learning",
             AutoScroll = true,
-            Padding = new Padding(12),
             UseVisualStyleBackColor = true
         };
         TableLayoutPanel layout = new()
@@ -151,6 +150,7 @@ internal sealed partial class OptionsDialog
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
             Dock = DockStyle.Top,
+            Padding = new Padding(12),
             Margin = new Padding(3)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -209,7 +209,7 @@ internal sealed partial class OptionsDialog
 
     private void FitLearningCaptions(TabPage page)
     {
-        int width = Math.Max(160, page.ClientSize.Width - page.Padding.Horizontal - 24);
+        int width = Math.Max(160, page.ClientSize.Width - page.Controls[0].Padding.Horizontal - 24);
         Size limit = new(width, 0);
         if (_evaluationExplanationLabel.MaximumSize != limit)
         {
