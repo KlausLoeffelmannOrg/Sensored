@@ -23,6 +23,17 @@ Designer Compatibility > Code Quality > DRY > Token Efficiency > Length Concerns
 
 ## The Two Code Contexts
 
+### .NET 11 NumericUpDown sizing workaround
+
+The current .NET 11 up/down sizing regression makes content-based sizing unreliable.
+For every `NumericUpDown`, serialize `AutoSize = false` and an explicit `Size`
+(both width and height), or explicit `Width` and `Height`, in `InitializeComponent`.
+Choose the width for the longest formatted value, including decimals, signs and
+spin buttons. Preserve the existing design DPI; these are design dimensions,
+not unscaled runtime pixels. Reapply font-appropriate height on show/font changes
+where needed, and check larger fonts and DPI. Runtime-created numeric editors need
+the same explicit sizing; do not rely on AutoSize or implicit default dimensions.
+
 **IMPORTANT:** Other skills (layout, rendering, data binding, MVVM) describe *what* to build. This skill defines *how* the Designer code-behind file must be structured. When those skills show control configuration, the actual property assignments belong in `InitializeComponent` following the rules below.
 
 | Context | Files/Location | Language Level | Purpose |

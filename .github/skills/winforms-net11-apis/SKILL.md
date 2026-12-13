@@ -73,6 +73,13 @@ Supported built-in controls gain modern borders, adorners, padding, sizing, or
 painting, including buttons, `CheckBox`, `RadioButton`, `ComboBox`, `GroupBox`,
 up-down controls, and `PropertyGrid`.
 
+**Current NumericUpDown regression:** do not rely on content-based autosizing.
+Set `AutoSize = false` and manually specify both width and height (`Size` is
+equivalent), including runtime-created editors. Choose dimensions at the existing
+design DPI for the longest formatted value and spin buttons, preserve DPI scaling,
+and refresh font-appropriate height on show/font changes where needed. Check larger
+fonts and DPI; this targeted workaround does not justify fixed sizes on other controls.
+
 Prefer a toggle when the interaction represents an immediate on/off setting:
 
 ```csharp

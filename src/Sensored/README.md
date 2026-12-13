@@ -791,13 +791,27 @@ battery part stays in percent. Gallons and liters show `---` until the tank capa
 The choice is saved with the other options.
 
 Sensored watches the median-filtered fuel level (PID 2F) for a **tank fill**: a rise of at least
-5 percentage points that then stops rising for 60 seconds. The last stable level is saved, so a
-fill made with the engine off is detected after OBD2 reconnects or the app restarts. When a fill
+5 percentage points that then stops rising for at least 60 seconds. Even a slow 15–20 minute rise retains
+the lowest pre-rise level and its observation date; every further increase restarts the settle timer.
+For stepping gauges the settle window is also at least twice the longest observed interval between
+increases, so a pause between slow steps does not split one fill into several reports.
+The completed fill retains its peak even when the readings start falling, without expecting 100%.
+The minimum, date and unfinished rise are saved, so a fill made with the engine off is detected
+after OBD2 reconnects or the app restarts. When a fill
 settles on a live session, a non-modal question on the map asks whether to report the amount;
 **Report** opens a small dialog for the filled amount in liters or US gallons. The amount divided
 by the level rise teaches Sensored the tank capacity (averaged over fills, limited to 10–250 L);
 implausible reports are ignored with a status message. **Options → Consumption** can override the
 capacity, forget the learned value, and change the fill threshold and settle time.
+**Tools → Options → Consumption → Report a fuel fill...** opens a retained, unreported fill
+or starts a manual report. Check or correct the assumed starting percentage, peak and local
+start date/time, then enter the amount in liters or US gallons. Reporting saves the levels,
+dates and amount locally and learns capacity only from a plausible, positive rise. A
+declined automatic prompt remains available here after a restart. Reporting is disabled in replay.
+For a manual report, **Save now; wait for the fuel gauge to settle** starts checked:
+save the amount and correct starting level immediately, even if the gauge has not moved yet.
+Sensored retains this pending report across restarts and learns capacity when the observed peak
+settles, without asking for the amount again. Clear the check only when you can supply a settled peak.
 
 The **Consumption** tab in the lower-right quadrant shows the session (since sensors were started,
 together with the trip counter): fuel in tank, tank capacity, fuel used, distance, economy

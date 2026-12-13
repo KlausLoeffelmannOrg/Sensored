@@ -35,6 +35,8 @@ partial class RecordingOptionsView
         ((System.ComponentModel.ISupportInitialize)_rawRate).BeginInit();
         _layout.SuspendLayout();
         SuspendLayout();
+        _rawRate.AutoSize = false;
+        _rawRate.Size = new Size(120, 23);
         _layout.Dock = DockStyle.Top;
         _layout.AutoSize = true;
         _layout.ColumnCount = 2;

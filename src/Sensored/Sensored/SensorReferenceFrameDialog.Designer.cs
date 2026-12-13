@@ -173,6 +173,7 @@ partial class SensorReferenceFrameDialog
         _yawUpDown.Maximum = new decimal(new int[] { 360, 0, 0, 0 });
         _yawUpDown.Minimum = new decimal(new int[] { 360, 0, 0, -2147483648 });
         _yawUpDown.Name = "_yawUpDown";
+        _yawUpDown.AutoSize = false;
         _yawUpDown.Size = new Size(512, 23);
         _yawUpDown.TabIndex = 1;
         _yawUpDown.ValueChanged += OnOffsetsChanged;
@@ -198,6 +199,7 @@ partial class SensorReferenceFrameDialog
         _pitchUpDown.Maximum = new decimal(new int[] { 360, 0, 0, 0 });
         _pitchUpDown.Minimum = new decimal(new int[] { 360, 0, 0, -2147483648 });
         _pitchUpDown.Name = "_pitchUpDown";
+        _pitchUpDown.AutoSize = false;
         _pitchUpDown.Size = new Size(512, 23);
         _pitchUpDown.TabIndex = 3;
         _pitchUpDown.ValueChanged += OnOffsetsChanged;
@@ -223,6 +225,7 @@ partial class SensorReferenceFrameDialog
         _rollUpDown.Maximum = new decimal(new int[] { 360, 0, 0, 0 });
         _rollUpDown.Minimum = new decimal(new int[] { 360, 0, 0, -2147483648 });
         _rollUpDown.Name = "_rollUpDown";
+        _rollUpDown.AutoSize = false;
         _rollUpDown.Size = new Size(512, 23);
         _rollUpDown.TabIndex = 5;
         _rollUpDown.ValueChanged += OnOffsetsChanged;

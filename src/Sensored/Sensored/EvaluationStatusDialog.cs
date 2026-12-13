@@ -28,6 +28,7 @@ internal sealed partial class EvaluationStatusDialog : Form
     public EvaluationStatusDialog()
     {
         InitializeComponent();
+        UpDownHeightWorkaround.Attach(this);
         _priorityComboBox.SelectedIndex = 0;
         _recordingsList.Groups.AddRange(
         [

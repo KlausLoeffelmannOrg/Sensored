@@ -475,6 +475,7 @@ partial class OptionsDialog
         _obdSearchUpDown.Maximum = new decimal(new int[] { 15, 0, 0, 0 });
         _obdSearchUpDown.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
         _obdSearchUpDown.Name = "_obdSearchUpDown";
+        _obdSearchUpDown.AutoSize = false;
         _obdSearchUpDown.Size = new Size(257, 43);
         _obdSearchUpDown.TabIndex = 10;
         _obdSearchUpDown.Value = new decimal(new int[] { 10, 0, 0, 0 });
@@ -622,6 +623,7 @@ partial class OptionsDialog
         _bluetoothSearchUpDown.Maximum = new decimal(new int[] { 15, 0, 0, 0 });
         _bluetoothSearchUpDown.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
         _bluetoothSearchUpDown.Name = "_bluetoothSearchUpDown";
+        _bluetoothSearchUpDown.AutoSize = false;
         _bluetoothSearchUpDown.Size = new Size(1091, 43);
         _bluetoothSearchUpDown.TabIndex = 3;
         _bluetoothSearchUpDown.Value = new decimal(new int[] { 3, 0, 0, 0 });
@@ -836,6 +838,7 @@ partial class OptionsDialog
         _accelerationDigitsUpDown.Margin = new Padding(7, 7, 7, 7);
         _accelerationDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
         _accelerationDigitsUpDown.Name = "_accelerationDigitsUpDown";
+        _accelerationDigitsUpDown.AutoSize = false;
         _accelerationDigitsUpDown.Size = new Size(463, 43);
         _accelerationDigitsUpDown.TabIndex = 1;
         _accelerationDigitsUpDown.ValueChanged += OnNumberFormatChanged;
@@ -858,6 +861,7 @@ partial class OptionsDialog
         _gpsDigitsUpDown.Margin = new Padding(7, 7, 7, 7);
         _gpsDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
         _gpsDigitsUpDown.Name = "_gpsDigitsUpDown";
+        _gpsDigitsUpDown.AutoSize = false;
         _gpsDigitsUpDown.Size = new Size(463, 43);
         _gpsDigitsUpDown.TabIndex = 3;
         _gpsDigitsUpDown.ValueChanged += OnNumberFormatChanged;
@@ -880,6 +884,7 @@ partial class OptionsDialog
         _speedDigitsUpDown.Margin = new Padding(7, 7, 7, 7);
         _speedDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
         _speedDigitsUpDown.Name = "_speedDigitsUpDown";
+        _speedDigitsUpDown.AutoSize = false;
         _speedDigitsUpDown.Size = new Size(463, 43);
         _speedDigitsUpDown.TabIndex = 5;
         _speedDigitsUpDown.ValueChanged += OnNumberFormatChanged;
@@ -898,7 +903,7 @@ partial class OptionsDialog
         // _otherDigitsUpDown
         // 
         _otherDigitsUpDown.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-        _otherDigitsUpDown.AutoSize = true;
+        _otherDigitsUpDown.AutoSize = false;
         _otherDigitsUpDown.Location = new Point(463, 178);
         _otherDigitsUpDown.Margin = new Padding(7, 7, 7, 7);
         _otherDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
@@ -926,6 +931,7 @@ partial class OptionsDialog
         _dampingUpDown.Margin = new Padding(7, 7, 7, 7);
         _dampingUpDown.Maximum = new decimal(new int[] { 2000, 0, 0, 0 });
         _dampingUpDown.Name = "_dampingUpDown";
+        _dampingUpDown.AutoSize = false;
         _dampingUpDown.Size = new Size(463, 43);
         _dampingUpDown.TabIndex = 9;
         // 
@@ -950,6 +956,7 @@ partial class OptionsDialog
         _gScaleUpDown.Maximum = new decimal(new int[] { 10, 0, 0, 0 });
         _gScaleUpDown.Minimum = new decimal(new int[] { 25, 0, 0, 131072 });
         _gScaleUpDown.Name = "_gScaleUpDown";
+        _gScaleUpDown.AutoSize = false;
         _gScaleUpDown.Size = new Size(463, 43);
         _gScaleUpDown.TabIndex = 11;
         _gScaleUpDown.Value = new decimal(new int[] { 25, 0, 0, 131072 });
@@ -968,7 +975,7 @@ partial class OptionsDialog
         // _baseFontUpDown
         // 
         _baseFontUpDown.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-        _baseFontUpDown.AutoSize = true;
+        _baseFontUpDown.AutoSize = false;
         _baseFontUpDown.DecimalPlaces = 1;
         _baseFontUpDown.Increment = new decimal(new int[] { 5, 0, 0, 65536 });
         _baseFontUpDown.Location = new Point(463, 349);
@@ -1043,6 +1050,7 @@ partial class OptionsDialog
         _exceptionPopupUpDown.Maximum = new decimal(new int[] { 300, 0, 0, 0 });
         _exceptionPopupUpDown.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
         _exceptionPopupUpDown.Name = "_exceptionPopupUpDown";
+        _exceptionPopupUpDown.AutoSize = false;
         _exceptionPopupUpDown.Size = new Size(463, 43);
         _exceptionPopupUpDown.TabIndex = 20;
         _exceptionPopupUpDown.Value = new decimal(new int[] { 15, 0, 0, 0 });
@@ -1371,6 +1379,7 @@ partial class OptionsDialog
         _rawSnapshotRate.Maximum = new decimal(new int[] { 20, 0, 0, 0 });
         _rawSnapshotRate.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
         _rawSnapshotRate.Name = "_rawSnapshotRate";
+        _rawSnapshotRate.AutoSize = false;
         _rawSnapshotRate.Size = new Size(257, 43);
         _rawSnapshotRate.TabIndex = 6;
         _rawSnapshotRate.Value = new decimal(new int[] { 10, 0, 0, 0 });

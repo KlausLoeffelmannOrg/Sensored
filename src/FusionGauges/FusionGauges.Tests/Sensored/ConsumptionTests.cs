@@ -1,6 +1,7 @@
 ﻿using System.Reflection;
 using Sensored.TabViews;
 using WarpToolkit.ComponentModel;
+using WarpToolkit.Sensors;
 using WarpToolkit.WinForms.AppServices;
 using WarpToolkit.WinForms.DirectX.Gauges;
 using WarpToolkit.Windows.Bluetooth;
@@ -93,6 +94,134 @@ public sealed class ConsumptionTests
 
         Assert.False(detector.IsRising);
         Assert.Equal(41d, detector.BaselinePercent);
+    }
+
+    [Fact]
+    public void TwentyMinuteDampedRiseRetainsTheMinimumDateAndPartialFillPeak()
+    {
+        FuelFillDetector detector = new();
+        for (int second = 0; second <= 10; second += 5)
+        {
+            Assert.Null(detector.Observe(Origin.AddSeconds(second), 30d));
+        }
+
+        for (int second = 15; second <= 1215; second += 5)
+        {
+            double level = 30d + (second - 10) / 120d;
+            Assert.Null(detector.Observe(Origin.AddSeconds(second), level));
+        }
+
+        Assert.True(detector.IsRising);
+        Assert.Equal(30d, detector.BaselinePercent);
+        List<FuelFillEvent> fills = [];
+        double peak = 30d + 1205d / 120d;
+        for (int second = 1220; second <= 1320; second += 5)
+        {
+            if (detector.Observe(Origin.AddSeconds(second), peak) is { } fill)
+            {
+                fills.Add(fill);
+            }
+        }
+
+        FuelFillEvent completed = Assert.Single(fills);
+        Assert.Equal(Origin.AddSeconds(10), completed.StartedAt);
+        Assert.Equal(30d, completed.BeforePercent);
+        Assert.Equal(peak, completed.AfterPercent, 6);
+        Assert.True(completed.AfterPercent < 100d);
+    }
+
+    [Fact]
+    public void FallingAfterAPartialFillRecordsTheZenithNotTheLaterLevel()
+    {
+        FuelFillDetector detector = new(persistedBaselinePercent: 40d);
+        for (int second = 0; second <= 20; second += 5)
+        {
+            Assert.Null(detector.Observe(Origin.AddSeconds(second), 65d));
+        }
+
+        FuelFillEvent? completed = null;
+        for (int second = 25; second <= 90 && completed is null; second += 5)
+        {
+            completed = detector.Observe(Origin.AddSeconds(second), 64.5d);
+        }
+
+        Assert.NotNull(completed);
+        Assert.Equal(65d, completed.AfterPercent);
+        Assert.Equal(65d, detector.BaselinePercent);
+        Assert.Null(detector.Observe(Origin.AddSeconds(95), 64.5d));
+    }
+
+    [Fact]
+    public void QuantizedSlowClimbKeepsItsMinimumThroughPausesLongerThanTheSettleSetting()
+    {
+        FuelFillDetector detector = new();
+        for (int second = 0; second <= 10; second += 5)
+        {
+            Assert.Null(detector.Observe(Origin.AddSeconds(second), 30d));
+        }
+
+        for (int second = 15; second <= 1330; second += 5)
+        {
+            double level = 30d + Math.Min(10, (second - 10) / 120);
+            Assert.Null(detector.Observe(Origin.AddSeconds(second), level));
+        }
+
+        Assert.True(detector.IsRising);
+        Assert.Equal(30d, detector.BaselinePercent);
+        FuelFillEvent? completed = null;
+        for (int second = 1335; second <= 1500 && completed is null; second += 5)
+        {
+            completed = detector.Observe(Origin.AddSeconds(second), 40d);
+        }
+
+        Assert.NotNull(completed);
+        Assert.Equal(Origin.AddSeconds(125), completed.StartedAt);
+        Assert.Equal(30d, completed.BeforePercent);
+        Assert.Equal(40d, completed.AfterPercent);
+    }
+
+    [Fact]
+    public void SmallFurtherRisesRestartTheSettleTimerAndStaleReadingsCannotCompleteAFill()
+    {
+        FuelFillDetector detector = new(persistedBaselinePercent: 40d);
+        for (int second = 0; second <= 120; second += 5)
+        {
+            Assert.Null(detector.Observe(Origin.AddSeconds(second), 45d + second / 120d));
+        }
+
+        Assert.Null(detector.Observe(Origin.AddSeconds(10), 99d));
+        Assert.Null(detector.Observe(Origin.AddSeconds(125), double.NaN));
+        Assert.Null(detector.Observe(Origin.AddSeconds(125), 101d));
+        Assert.True(detector.IsRising);
+        Assert.InRange(detector.CaptureState().PeakPercent, 45d, 46d);
+    }
+
+    [Fact]
+    public void ReportedFillKeepsTheCorrectedStartingLevelUntilTheDampedGaugeCatchesUp()
+    {
+        FuelFillEvent reported = new(Origin, 30d, 30d) { StartedAt = Origin.AddMinutes(-1) };
+        FuelFillDetector detector = new();
+        detector.BeginReportedFill(reported);
+        for (int second = 0; second <= 120; second += 5)
+        {
+            Assert.Null(detector.Observe(Origin.AddSeconds(second), 29d));
+        }
+
+        Assert.Equal(30d, detector.BaselinePercent);
+        FuelFillDetectorState state = detector.CaptureState();
+        Assert.True(state.IsReportedFill);
+        FuelFillDetector restarted = new(persistedState: state);
+        FuelFillEvent? completed = null;
+        for (int second = 125; second <= 220 && completed is null; second += 5)
+        {
+            completed = restarted.Observe(Origin.AddSeconds(second), 32d);
+        }
+
+        Assert.NotNull(completed);
+        Assert.Equal(30d, completed.BeforePercent);
+        Assert.Equal(32d, completed.AfterPercent);
+        Assert.Equal(reported.StartedAt, completed.StartedAt);
+        Assert.Equal(60d, FuelTank.Unknown.LearnFromFill(1.2d, completed).CapacityLiters);
     }
 
     [Fact]
@@ -228,12 +357,56 @@ public sealed class ConsumptionTests
             {
                 DemoSettings.Save(settings, options);
                 DemoSettings.SaveFuelState(settings, 61.5d, 33d);
+                FuelFillDetector detector = new();
+                for (int second = 0; second <= 10; second += 5)
+                {
+                    detector.Observe(Origin.AddSeconds(second), 33d);
+                }
+
+                for (int second = 15; second <= 55; second += 5)
+                {
+                    detector.Observe(Origin.AddSeconds(second), 33d + (second - 10) / 30d);
+                }
+
+                Assert.True(detector.IsRising);
+                settings.Set(DemoSettings.FuelFillDetectorStateKey, detector.CaptureState());
+                FuelFillEvent detected = new(Origin.AddMinutes(20), 33d, 63d)
+                {
+                    StartedAt = Origin.AddSeconds(10)
+                };
+                settings.Set(DemoSettings.LastDetectedFillKey, detected);
+                settings.Set<FuelFillReport[]>(DemoSettings.FuelFillReportsKey,
+                    [new FuelFillReport(detected, 18d, Origin.AddMinutes(25))]);
+                settings.Set(DemoSettings.PendingFuelFillReportKey,
+                    new FuelFillReport(detected, 18d, Origin.AddMinutes(25)));
                 settings.Flush();
             }
 
             using WinFormsUserSettingsService restarted = Settings(path);
             Assert.Equal(options.Consumption, DemoSettings.Load(restarted, DemoOptions.Default).Consumption);
             Assert.Equal((61.5d, 33d), DemoSettings.LoadFuelState(restarted));
+            FuelFillDetectorState state = Assert.IsType<FuelFillDetectorState>(
+                restarted.Get<FuelFillDetectorState?>(DemoSettings.FuelFillDetectorStateKey, null));
+            FuelFillDetector resumed = new(persistedState: state);
+            resumed.ObserveDisconnected();
+            Assert.Equal(33d, resumed.BaselinePercent);
+            FuelFillEvent? completed = null;
+            for (int second = 60; second <= 160 && completed is null; second += 5)
+            {
+                completed = resumed.Observe(Origin.AddSeconds(second), 43d);
+            }
+
+            Assert.NotNull(completed);
+            Assert.Equal(Origin.AddSeconds(10), completed.StartedAt);
+            Assert.Equal(33d, completed.BeforePercent);
+            Assert.Equal(43d, completed.AfterPercent);
+            Assert.Equal(Origin.AddSeconds(10),
+                restarted.Get<FuelFillEvent?>(DemoSettings.LastDetectedFillKey, null)!.StartedAt);
+            FuelFillReport report = Assert.Single(restarted.Get(
+                DemoSettings.FuelFillReportsKey, Array.Empty<FuelFillReport>()));
+            Assert.Equal(18d, report.FilledLiters);
+            Assert.Equal(Origin.AddSeconds(10), report.Fill.StartedAt);
+            Assert.Equal(report, restarted.Get<FuelFillReport?>(DemoSettings.PendingFuelFillReportKey, null));
             DemoSettings.SaveFuelState(restarted, double.NaN, double.NaN);
             (double learned, double level) = DemoSettings.LoadFuelState(restarted);
             Assert.True(double.IsNaN(learned));
@@ -316,6 +489,19 @@ public sealed class ConsumptionTests
         => D2DTestEnvironment.RunOnSta(() =>
         {
             using OptionsDialog dialog = new(DemoOptions.Default);
+            dialog.StartPosition = FormStartPosition.Manual;
+            dialog.Location = new Point(-20000, -20000);
+            dialog.Show();
+            Field<TabControl>(dialog, "_tabControl").SelectedTab = Assert.IsType<TabPage>(
+                dialog.Controls.Find("_consumptionPage", searchAllChildren: true).Single());
+            int fillRequests = 0;
+            dialog.FuelFillReportRequested += (_, _) => fillRequests++;
+            Field<Button>(dialog, "_reportFuelFillButton").PerformClick();
+            Assert.Equal(1, fillRequests);
+            Assert.NotEqual(DialogResult.OK, dialog.DialogResult);
+            dialog.CanReportFuelFill = false;
+            Field<Button>(dialog, "_reportFuelFillButton").PerformClick();
+            Assert.Equal(1, fillRequests);
             Field<NumericUpDown>(dialog, "_consumptionBlockMinutes").Value = 10;
             Field<NumericUpDown>(dialog, "_fillThresholdPercent").Value = 8;
             Field<NumericUpDown>(dialog, "_fillSettleSeconds").Value = 120;
@@ -333,6 +519,174 @@ public sealed class ConsumptionTests
             Assert.Equal(0d, consumption.TankCapacityOverrideLiters);
             Assert.True(consumption.ForgetLearnedCapacity);
         });
+
+    [Theory]
+    [InlineData(9f)]
+    [InlineData(18f)]
+    public void NumericEditorsRetainExplicitDimensionsAtLargerFonts(float points)
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Font font = new(SystemFonts.MessageBoxFont!.FontFamily, points);
+            using OptionsDialog options = new(DemoOptions.Default);
+            using FuelFillDialog fill = new(new FuelFillEvent(Origin, 20d, 70d), D2DFuelUnit.Liters);
+            using SensorReferenceFrameDialog reference = new(default, "Numeric editor sizing");
+            using EvaluationStatusDialog evaluation = new();
+            using WinFormsFusionGauges.WinFormsApp.AppearanceOptionsView appearance = new();
+            using WinFormsFusionGauges.WinFormsApp.SourceOptionsView source = new();
+            using WinFormsFusionGauges.WinFormsApp.RecordingOptionsView recording = new();
+            Control[] roots = [options, fill, reference, evaluation, appearance, source, recording];
+            foreach (Control root in roots)
+            {
+                root.Font = font;
+                root.CreateControl();
+                root.PerformLayout();
+                foreach (NumericUpDown editor in NumericEditors(root))
+                {
+                    Assert.False(editor.AutoSize);
+                    string maximum = editor.Maximum.ToString(
+                        "F" + editor.DecimalPlaces.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        System.Globalization.CultureInfo.CurrentCulture);
+                    int contentWidth = TextRenderer.MeasureText(maximum, editor.Font).Width
+                        + SystemInformation.VerticalScrollBarWidth;
+                    Assert.True(editor.Width >= contentWidth,
+                        $"{editor.Name}: width {editor.Width} cannot fit {maximum} ({contentWidth})");
+                    Assert.True(editor.Height >= editor.Font.Height,
+                        $"{editor.Name}: height {editor.Height} clips font {editor.Font.Height}");
+                }
+            }
+        });
+
+    private static IEnumerable<NumericUpDown> NumericEditors(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (child is NumericUpDown editor)
+            {
+                yield return editor;
+            }
+
+            foreach (NumericUpDown descendant in NumericEditors(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
+    [Fact]
+    public void ManualFillReportAcceptsCorrectedLevelsAndDateAndRejectsInvalidAmounts()
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            FuelFillEvent suggestion = new(Origin.AddMinutes(20), 20d, 70d)
+            {
+                StartedAt = Origin
+            };
+            using FuelFillDialog dialog = new(suggestion, D2DFuelUnit.Liters);
+            NumericUpDown before = Field<NumericUpDown>(dialog, "_beforeUpDown");
+            NumericUpDown after = Field<NumericUpDown>(dialog, "_afterUpDown");
+            NumericUpDown amount = Field<NumericUpDown>(dialog, "_amountUpDown");
+            Button accept = Field<Button>(dialog, "_okButton");
+            Assert.Equal(20m, before.Value);
+            Assert.Equal(70m, after.Value);
+            Assert.False(accept.Enabled);
+
+            before.Value = 30m;
+            after.Value = 75m;
+            amount.Value = 27m;
+            DateTimeOffset correctedStart = Origin.AddMinutes(-5);
+            Field<DateTimePicker>(dialog, "_startedAtPicker").Value = correctedStart.LocalDateTime;
+            Assert.True(accept.Enabled);
+            FuelFillEvent reported = dialog.GetFill();
+            Assert.Equal(30d, reported.BeforePercent);
+            Assert.Equal(75d, reported.AfterPercent);
+            Assert.Equal(correctedStart, reported.StartedAt);
+            Assert.Equal(60d, FuelTank.Unknown.LearnFromFill(dialog.FilledLiters, reported).CapacityLiters);
+            Assert.Contains("60", Field<Label>(dialog, "_capacityLabel").Text);
+
+            amount.Value = 500m;
+            Assert.False(accept.Enabled);
+            amount.Value = 27m;
+            after.Value = before.Value;
+            Assert.False(accept.Enabled);
+        });
+
+    [Fact]
+    public void ManualAmountCanBeSavedBeforeTheGaugeShowsAnyRise()
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using FuelFillDialog dialog = new(
+                new FuelFillEvent(Origin, 30d, 30d) { StartedAt = Origin },
+                D2DFuelUnit.Liters,
+                waitForPeak: true);
+            NumericUpDown amount = Field<NumericUpDown>(dialog, "_amountUpDown");
+            Button accept = Field<Button>(dialog, "_okButton");
+            Assert.True(dialog.WaitForPeak);
+            Assert.False(Field<NumericUpDown>(dialog, "_afterUpDown").Enabled);
+            Assert.False(accept.Enabled);
+            amount.Value = 20m;
+            Assert.True(accept.Enabled);
+            Assert.Equal(20d, dialog.FilledLiters);
+            Assert.Equal(30d, dialog.GetFill().BeforePercent);
+            Assert.Contains("saved now", Field<Label>(dialog, "_capacityLabel").Text);
+            Field<CheckBox>(dialog, "_waitForPeakCheckBox").Checked = false;
+            Assert.False(accept.Enabled);
+        });
+
+    [Fact]
+    public void SavedManualAmountIsAppliedAfterRestartWithoutASecondPrompt()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"sensored-pending-fill-{Guid.NewGuid():N}");
+        string path = Path.Combine(folder, "settings.json");
+        try
+        {
+            D2DTestEnvironment.RunOnSta(() =>
+            {
+                SensorService service = new(new DelegateSensorSourceFactory("no-hardware", _ =>
+                    new SensorSourceSet(NoSensorImuSource.Instance, NoSensorGpsSource.Instance)));
+                try
+                {
+                    using (WinFormsUserSettingsService settings = Settings(path))
+                    using (MainForm form = new(service, settings))
+                    {
+                        FuelFillEvent fill = new(Origin, 30d, 30d) { StartedAt = Origin.AddMinutes(-1) };
+                        typeof(MainForm).GetMethod("SavePendingFillReport", BindingFlags.Instance | BindingFlags.NonPublic)!
+                            .Invoke(form, [fill, 12d]);
+                        Assert.True(double.IsNaN(Field<FuelTank>(form, "_fuelTank").LearnedLiters));
+                        Assert.NotNull(settings.Get<FuelFillReport?>(DemoSettings.PendingFuelFillReportKey, null));
+                    }
+
+                    using WinFormsUserSettingsService restarted = Settings(path);
+                    using MainForm restored = new(service, restarted);
+                    MethodInfo observe = typeof(MainForm).GetMethod(
+                        "ObserveFuelLevel", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                    for (int second = 0; second <= 100; second += 5)
+                    {
+                        observe.Invoke(restored, [new ObdMetric(50d, Origin.AddSeconds(second), ObdReadingStatus.Valid)]);
+                    }
+
+                    Assert.Equal(60d, Field<FuelTank>(restored, "_fuelTank").LearnedLiters);
+                    Assert.Null(restarted.Get<FuelFillReport?>(DemoSettings.PendingFuelFillReportKey, null));
+                    Assert.Null(Field<FuelFillEvent?>(restored, "_pendingFill"));
+                    FuelFillReport report = Assert.Single(restarted.Get(
+                        DemoSettings.FuelFillReportsKey, Array.Empty<FuelFillReport>()));
+                    Assert.Equal(12d, report.FilledLiters);
+                    Assert.Equal(30d, report.Fill.BeforePercent);
+                    Assert.Equal(50d, report.Fill.AfterPercent);
+                    Assert.Equal(Origin.AddMinutes(-1), report.Fill.StartedAt);
+                }
+                finally
+                {
+                    service.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                }
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
 
     private static ConsumptionSample Sample(
         int second,

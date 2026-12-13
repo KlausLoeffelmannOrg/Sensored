@@ -33,6 +33,8 @@ partial class SourceOptionsView
         _layout.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)_interval).BeginInit();
         SuspendLayout();
+        _interval.AutoSize = false;
+        _interval.Size = new Size(160, 23);
         _layout.Dock = DockStyle.Top;
         _layout.AutoSize = true;
         _layout.ColumnCount = 2;

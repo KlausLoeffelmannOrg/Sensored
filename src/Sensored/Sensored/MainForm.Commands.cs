@@ -1231,6 +1231,8 @@ public partial class MainForm
             ReadSensorReferenceSample,
             ReportBluetoothDiscoveryStatus);
         dialog.EvaluationStatusRequested += (_, _) => ShowEvaluationStatus();
+        dialog.CanReportFuelFill = !_obdReplayActive;
+        dialog.FuelFillReportRequested += (_, _) => ShowManualFuelFillDialog(dialog);
 
         DialogResult result = dialog.ShowDialog(this);
         _bluetoothDiscoveryStatus = null;

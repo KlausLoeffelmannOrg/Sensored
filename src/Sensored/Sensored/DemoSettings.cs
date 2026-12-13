@@ -70,6 +70,10 @@ internal static class DemoSettings
     internal const string TankCapacityOverrideKey = "Consumption.TankCapacityOverrideLiters";
     internal const string LearnedTankCapacityKey = "Consumption.LearnedTankCapacityLiters";
     internal const string LastFuelLevelKey = "Consumption.LastFuelLevelPercent";
+    internal const string FuelFillDetectorStateKey = "Consumption.FillDetectorState";
+    internal const string LastDetectedFillKey = "Consumption.LastDetectedFill";
+    internal const string FuelFillReportsKey = "Consumption.FillReports";
+    internal const string PendingFuelFillReportKey = "Consumption.PendingFillReport";
 
     /// <summary>
     ///  Applies saved display, source, route, and recording choices onto <paramref name="options"/>.

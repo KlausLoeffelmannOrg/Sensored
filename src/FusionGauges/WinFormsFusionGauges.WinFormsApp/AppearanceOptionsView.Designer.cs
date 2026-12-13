@@ -53,6 +53,8 @@ partial class AppearanceOptionsView
         _digitsLabel.Anchor = AnchorStyles.Left;
         _digitsLabel.Margin = new Padding(8);
         _digits.Minimum = 0;
+        _digits.AutoSize = false;
+        _digits.Size = new Size(120, 23);
         _digits.Maximum = 5;
         _digits.Value = 2;
         _digits.Margin = new Padding(8);
