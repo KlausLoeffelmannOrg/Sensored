@@ -1622,7 +1622,7 @@ public sealed class FusionSetupAppTests
                 inspected = true;
                 closer.Stop();
                 Assert.False(answers.Enabled);
-                Assert.Equal(4, details.Controls.OfType<DataGridView>().Single().Rows.Count);
+                Assert.Equal(4, Field<DataGridView>(details, "_table").Rows.Count);
                 details.Close();
             };
             closer.Start();

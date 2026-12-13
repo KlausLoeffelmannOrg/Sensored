@@ -118,7 +118,7 @@ partial class OptionsDialog
         _replayLayout = new FlowLayoutPanel();
         _detectReplaySequenceCheckBox = new CheckBox();
         _hideReplayControlsCheckBox = new CheckBox();
-        _buttonPanel = new FlowLayoutPanel();
+        _buttonPanel = new TableLayoutPanel();
         _okButton = new Button();
         _cancelButton = new Button();
         _bluetoothSectionButton = new SymbolToolStripButton();
@@ -301,6 +301,7 @@ partial class OptionsDialog
         // _sourceLayout
         // 
         _sourceLayout.AutoSize = true;
+        _sourceLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _sourceLayout.ColumnCount = 2;
         _sourceLayout.ColumnStyles.Add(new ColumnStyle());
         _sourceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -412,7 +413,7 @@ partial class OptionsDialog
         _allowReceiverCommandsCheckBox.Name = "_allowReceiverCommandsCheckBox";
         _allowReceiverCommandsCheckBox.Size = new Size(808, 41);
         _allowReceiverCommandsCheckBox.TabIndex = 6;
-        _allowReceiverCommandsCheckBox.Text = "Authorize temporary receiver commands this session (not saved)";
+        _allowReceiverCommandsCheckBox.Text = "Authorize temporary receiver commands\nthis session (not saved)";
         _allowReceiverCommandsCheckBox.UseVisualStyleBackColor = true;
         // 
         // _receiverWarningLabel
@@ -513,7 +514,7 @@ partial class OptionsDialog
         _accelerationDampingLabel.Name = "_accelerationDampingLabel";
         _accelerationDampingLabel.Size = new Size(446, 37);
         _accelerationDampingLabel.TabIndex = 12;
-        _accelerationDampingLabel.Text = "Speedometer acceleration damping:";
+        _accelerationDampingLabel.Text = "Speedometer acceleration\ndamping:";
         // 
         // _accelerationDampingComboBox
         // 
@@ -555,6 +556,7 @@ partial class OptionsDialog
         // _sensorsLayout
         // 
         _sensorsLayout.AutoSize = true;
+        _sensorsLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _sensorsLayout.ColumnCount = 2;
         _sensorsLayout.ColumnStyles.Add(new ColumnStyle());
         _sensorsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -772,6 +774,7 @@ partial class OptionsDialog
         // _displayLayout
         // 
         _displayLayout.AutoSize = true;
+        _displayLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _displayLayout.ColumnCount = 3;
         _displayLayout.ColumnStyles.Add(new ColumnStyle());
         _displayLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
@@ -1093,6 +1096,7 @@ partial class OptionsDialog
         // 
         // _mapPage
         // 
+        _mapPage.AutoScroll = true;
         _mapPage.Controls.Add(_mapLayout);
         _mapPage.Location = new Point(8, 46);
         _mapPage.Margin = new Padding(7, 7, 7, 7);
@@ -1106,6 +1110,8 @@ partial class OptionsDialog
         // _mapLayout
         // 
         _mapLayout.ColumnCount = 3;
+        _mapLayout.AutoSize = true;
+        _mapLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _mapLayout.ColumnStyles.Add(new ColumnStyle());
         _mapLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         _mapLayout.ColumnStyles.Add(new ColumnStyle());
@@ -1207,6 +1213,7 @@ partial class OptionsDialog
         // 
         // _recordingPage
         // 
+        _recordingPage.AutoScroll = true;
         _recordingPage.Controls.Add(_recordingLayout);
         _recordingPage.Location = new Point(8, 46);
         _recordingPage.Margin = new Padding(7, 7, 7, 7);
@@ -1407,6 +1414,7 @@ partial class OptionsDialog
         // 
         // _replayPage
         // 
+        _replayPage.AutoScroll = true;
         _replayPage.Controls.Add(_replayLayout);
         _replayPage.Location = new Point(8, 46);
         _replayPage.Margin = new Padding(7, 7, 7, 7);
@@ -1459,8 +1467,13 @@ partial class OptionsDialog
         _buttonPanel.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Right;
         _buttonPanel.AutoSize = true;
         _buttonPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _buttonPanel.Controls.Add(_okButton);
-        _buttonPanel.Controls.Add(_cancelButton);
+        _buttonPanel.ColumnCount = 2;
+        _buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        _buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        _buttonPanel.RowCount = 1;
+        _buttonPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _buttonPanel.Controls.Add(_okButton, 0, 0);
+        _buttonPanel.Controls.Add(_cancelButton, 1, 0);
         _buttonPanel.Location = new Point(1152, 1132);
         _buttonPanel.Margin = new Padding(6, 12, 6, 6);
         _buttonPanel.Name = "_buttonPanel";
@@ -1475,6 +1488,7 @@ partial class OptionsDialog
         _okButton.Location = new Point(12, 6);
         _okButton.Margin = new Padding(12, 6, 12, 6);
         _okButton.MinimumSize = new Size(160, 0);
+        _okButton.Padding = new Padding(12);
         _okButton.Name = "_okButton";
         _okButton.Size = new Size(160, 71);
         _okButton.TabIndex = 0;
@@ -1486,6 +1500,7 @@ partial class OptionsDialog
         // 
         _cancelButton.AutoSize = true;
         _cancelButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _cancelButton.Dock = DockStyle.Fill;
         _cancelButton.DialogResult = DialogResult.Cancel;
         _cancelButton.Location = new Point(196, 6);
         _cancelButton.Margin = new Padding(12, 6, 12, 6);
@@ -1500,6 +1515,7 @@ partial class OptionsDialog
         // _bluetoothPage
         //
         _bluetoothPage.Text = "Bluetooth";
+        _bluetoothPage.AutoScroll = true;
         _bluetoothPage.Name = "_bluetoothPage";
         _bluetoothPage.Padding = new Padding(12);
         _bluetoothPage.Controls.Add(_bluetoothLayout);
@@ -1507,6 +1523,8 @@ partial class OptionsDialog
         _bluetoothSectionButton.Name = "_bluetoothSectionButton";
         _bluetoothSectionButton.Click += OnBluetoothSectionClick;
         _bluetoothLayout.Dock = DockStyle.Fill;
+        _bluetoothLayout.AutoSize = true;
+        _bluetoothLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _bluetoothLayout.ColumnCount = 2;
         _bluetoothLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _bluetoothLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -1774,7 +1792,7 @@ partial class OptionsDialog
     private FlowLayoutPanel _replayLayout;
     private CheckBox _detectReplaySequenceCheckBox;
     private CheckBox _hideReplayControlsCheckBox;
-    private FlowLayoutPanel _buttonPanel;
+    private TableLayoutPanel _buttonPanel;
     private Button _okButton;
     private Button _cancelButton;
     private SymbolToolStripButton _bluetoothSectionButton;

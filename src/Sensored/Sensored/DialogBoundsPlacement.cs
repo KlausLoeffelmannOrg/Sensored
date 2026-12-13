@@ -11,7 +11,7 @@ internal static class DialogBoundsPlacement
     /// <summary>
     ///  Restores a saved rectangle, or places the dialog over its owner with a screen-safe size.
     /// </summary>
-    internal static void Restore(
+    internal static bool Restore(
         Form form,
         IUserSettingsService? settings,
         string key,
@@ -57,6 +57,8 @@ internal static class DialogBoundsPlacement
             Math.Clamp(y, workingArea.Top, workingArea.Bottom - size.Height),
             size.Width,
             size.Height);
+
+        return restored;
     }
 
     /// <summary>

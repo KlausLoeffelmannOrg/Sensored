@@ -19,6 +19,7 @@ partial class FuelFillDialog
     private void InitializeComponent()
     {
         _layout = new TableLayoutPanel();
+        _contentViewport = new Panel();
         _messageLabel = new Label();
         _amountLabel = new Label();
         _amountUpDown = new NumericUpDown();
@@ -65,12 +66,10 @@ partial class FuelFillDialog
         _layout.Controls.Add(_unitButton, 2, 4);
         _layout.Controls.Add(_waitForPeakCheckBox, 0, 5);
         _layout.Controls.Add(_capacityLabel, 0, 6);
-        _layout.Controls.Add(_footerPanel, 0, 7);
         _layout.Dock = DockStyle.Top;
         _layout.Location = new Point(12, 12);
         _layout.Name = "_layout";
-        _layout.RowCount = 8;
-        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layout.RowCount = 7;
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -82,7 +81,6 @@ partial class FuelFillDialog
         _layout.SetColumnSpan(_capacityLabel, 3);
         _layout.SetColumnSpan(_waitForPeakCheckBox, 3);
         _layout.SetColumnSpan(_startedAtPicker, 2);
-        _layout.SetColumnSpan(_footerPanel, 3);
         _layout.Size = new Size(416, 182);
         _layout.TabIndex = 0;
         //
@@ -91,7 +89,7 @@ partial class FuelFillDialog
         _messageLabel.AutoSize = true;
         _messageLabel.Location = new Point(3, 3);
         _messageLabel.Margin = new Padding(3, 3, 3, 12);
-        _messageLabel.MaximumSize = new Size(410, 0);
+        _messageLabel.Dock = DockStyle.Fill;
         _messageLabel.Name = "_messageLabel";
         _messageLabel.Size = new Size(240, 15);
         _messageLabel.TabIndex = 0;
@@ -202,7 +200,7 @@ partial class FuelFillDialog
         _capacityLabel.AutoSize = true;
         _capacityLabel.Location = new Point(3, 76);
         _capacityLabel.Margin = new Padding(3, 12, 3, 12);
-        _capacityLabel.MaximumSize = new Size(410, 0);
+        _capacityLabel.Dock = DockStyle.Fill;
         _capacityLabel.Name = "_capacityLabel";
         _capacityLabel.Size = new Size(160, 15);
         _capacityLabel.TabIndex = 10;
@@ -212,10 +210,10 @@ partial class FuelFillDialog
         //
         _waitForPeakCheckBox.AutoSize = true;
         _waitForPeakCheckBox.Anchor = AnchorStyles.Left;
-        _waitForPeakCheckBox.MaximumSize = new Size(410, 0);
+        _waitForPeakCheckBox.Dock = DockStyle.Fill;
         _waitForPeakCheckBox.Name = "_waitForPeakCheckBox";
         _waitForPeakCheckBox.TabIndex = 10;
-        _waitForPeakCheckBox.Text = "Save now; wait for the fuel gauge to settle";
+        _waitForPeakCheckBox.Text = "Save now; wait for the\nfuel gauge to settle";
         _waitForPeakCheckBox.UseVisualStyleBackColor = true;
         _waitForPeakCheckBox.CheckedChanged += OnAmountChanged;
         //
@@ -228,7 +226,8 @@ partial class FuelFillDialog
         _footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _footerPanel.Controls.Add(_footerSpacer, 1, 0);
         _footerPanel.Controls.Add(_buttonPanel, 1, 1);
-        _footerPanel.Dock = DockStyle.Fill;
+        _footerPanel.Dock = DockStyle.Bottom;
+        _footerPanel.Padding = new Padding(12, 12, 12, 12);
         _footerPanel.Name = "_footerPanel";
         _footerPanel.RowCount = 2;
         _footerPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -295,17 +294,22 @@ partial class FuelFillDialog
         AcceptButton = _okButton;
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        AutoScroll = true;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _contentViewport.AutoScroll = true;
+        _contentViewport.Dock = DockStyle.Fill;
+        _contentViewport.Name = "_contentViewport";
+        _contentViewport.Padding = new Padding(12);
+        _contentViewport.Controls.Add(_layout);
+        AutoScroll = false;
+        AutoSize = false;
         CancelButton = _cancelButton;
         ClientSize = new Size(440, 206);
-        Controls.Add(_layout);
+        Controls.Add(_contentViewport);
+        Controls.Add(_footerPanel);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
         Name = "FuelFillDialog";
-        Padding = new Padding(12);
+        Padding = new Padding(0);
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         Text = "Tank fill";
@@ -323,6 +327,7 @@ partial class FuelFillDialog
     }
 
     private TableLayoutPanel _layout;
+    private Panel _contentViewport;
     private Label _messageLabel;
     private Label _amountLabel;
     private NumericUpDown _amountUpDown;

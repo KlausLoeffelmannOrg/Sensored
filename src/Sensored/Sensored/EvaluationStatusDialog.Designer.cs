@@ -20,6 +20,7 @@ partial class EvaluationStatusDialog
     {
         components = new System.ComponentModel.Container();
         _rootLayout = new TableLayoutPanel();
+        _contentViewport = new Panel();
         _summaryLabel = new Label();
         _progressBar = new ProgressBar();
         _currentLabel = new Label();
@@ -78,18 +79,18 @@ partial class EvaluationStatusDialog
         _rootLayout.Controls.Add(_throttleLayout, 0, 3);
         _rootLayout.Controls.Add(_learnedGroup, 0, 4);
         _rootLayout.Controls.Add(_recordingsList, 0, 5);
-        _rootLayout.Controls.Add(_buttonLayout, 0, 6);
         _rootLayout.Dock = DockStyle.Fill;
+        _rootLayout.AutoSize = true;
+        _rootLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _rootLayout.Name = "_rootLayout";
         _rootLayout.Padding = new Padding(12);
-        _rootLayout.RowCount = 7;
+        _rootLayout.RowCount = 6;
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _rootLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _rootLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _rootLayout.TabIndex = 0;
         // 
         // _summaryLabel
@@ -127,7 +128,7 @@ partial class EvaluationStatusDialog
         _throttleLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _throttleLayout.ColumnCount = 4;
         _throttleLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _throttleLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96F));
+        _throttleLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _throttleLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _throttleLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         _throttleLayout.Controls.Add(_throttleLabel, 0, 0);
@@ -358,7 +359,8 @@ partial class EvaluationStatusDialog
         _buttonLayout.Controls.Add(_resumeButton, 2, 0);
         _buttonLayout.Controls.Add(_cancelButton, 3, 0);
         _buttonLayout.Controls.Add(_closeButton, 4, 0);
-        _buttonLayout.Dock = DockStyle.Fill;
+        _buttonLayout.Dock = DockStyle.Bottom;
+        _buttonLayout.Padding = new Padding(12);
         _buttonLayout.Margin = new Padding(0, 6, 0, 0);
         _buttonLayout.Name = "_buttonLayout";
         _buttonLayout.RowCount = 1;
@@ -413,10 +415,15 @@ partial class EvaluationStatusDialog
         // EvaluationStatusDialog
         // 
         AutoScaleMode = AutoScaleMode.Font;
-        AutoScroll = true;
+        _contentViewport.AutoScroll = true;
+        _contentViewport.Dock = DockStyle.Fill;
+        _contentViewport.Name = "_contentViewport";
+        _contentViewport.Controls.Add(_rootLayout);
+        AutoScroll = false;
         CancelButton = _closeButton;
         ClientSize = new Size(760, 640);
-        Controls.Add(_rootLayout);
+        Controls.Add(_contentViewport);
+        Controls.Add(_buttonLayout);
         MinimumSize = new Size(640, 520);
         Name = "EvaluationStatusDialog";
         ShowInTaskbar = false;
@@ -437,6 +444,7 @@ partial class EvaluationStatusDialog
     }
 
     private TableLayoutPanel _rootLayout;
+    private Panel _contentViewport;
     private Label _summaryLabel;
     private ProgressBar _progressBar;
     private Label _currentLabel;

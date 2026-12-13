@@ -17,6 +17,7 @@ partial class CanDiagnosticResultsDialog
     private void InitializeComponent()
     {
         _layout = new TableLayoutPanel();
+        _contentViewport = new Panel();
         _description = new Label();
         _results = new DataGridView();
         _commandColumn = new DataGridViewTextBoxColumn();
@@ -34,19 +35,19 @@ partial class CanDiagnosticResultsDialog
         _layout.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)_results).BeginInit();
         _layout.Dock = DockStyle.Fill;
+        _layout.AutoSize = true;
+        _layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _layout.Padding = new Padding(12);
         _layout.ColumnCount = 1;
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _layout.RowCount = 3;
+        _layout.RowCount = 2;
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.Controls.Add(_description, 0, 0);
         _layout.Controls.Add(_results, 0, 1);
-        _layout.Controls.Add(_close, 0, 2);
         _description.AutoSize = true;
         _description.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        _description.Text = "Snapshot of this investigation; latest readings, not live polling. OK acknowledges adapter setup, not vehicle data. CAN values are UNVERIFIED; missing frames do not establish lack of support. Select cells and press Ctrl+C to copy.";
+        _description.Text = "Snapshot of this investigation; latest readings, not live polling.\nOK acknowledges adapter setup, not vehicle data.\nCAN values are UNVERIFIED; missing frames do not establish lack of support.\nSelect cells and press Ctrl+C to copy.";
         _description.Margin = new Padding(3, 3, 3, 12);
         _results.Name = "_results";
         _results.AccessibleName = "CAN investigative command and signal results";
@@ -75,6 +76,8 @@ partial class CanDiagnosticResultsDialog
         _close.Text = "Close";
         _close.AutoSize = true;
         _close.Anchor = AnchorStyles.Right;
+        _close.Dock = DockStyle.Bottom;
+        _close.Padding = new Padding(12);
         _close.DialogResult = DialogResult.Cancel;
         AcceptButton = _close;
         CancelButton = _close;
@@ -86,7 +89,11 @@ partial class CanDiagnosticResultsDialog
         ShowInTaskbar = false;
         MinimizeBox = false;
         Text = "CAN Diagnostics - investigative results";
-        Controls.Add(_layout);
+        _contentViewport.AutoScroll = true;
+        _contentViewport.Dock = DockStyle.Fill;
+        _contentViewport.Controls.Add(_layout);
+        Controls.Add(_contentViewport);
+        Controls.Add(_close);
         ((System.ComponentModel.ISupportInitialize)_results).EndInit();
         _layout.ResumeLayout(false);
         _layout.PerformLayout();
@@ -94,6 +101,7 @@ partial class CanDiagnosticResultsDialog
     }
 
     private TableLayoutPanel _layout;
+    private Panel _contentViewport;
     private Label _description;
     private DataGridView _results;
     private DataGridViewTextBoxColumn _commandColumn;

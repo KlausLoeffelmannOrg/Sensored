@@ -15,7 +15,7 @@ Fluent layout strategies for scalable, DPI-aware WinForms form designs using Tab
 
 ## Designer Compatibility Note
 
-**CRITICAL:** All control instantiation, property assignment, and layout wiring shown in this skill belongs inside `InitializeComponent` in the `.Designer.cs` file. Do NOT extract control configuration into helper methods like `CreateDetailsPanel()` or `SetupLayout()` — this breaks the WinForms Designer. See the **winforms-designer-code** skill for the authoritative rules.
+**CRITICAL:** Static control instantiation, property assignment, and layout wiring belong inside `InitializeComponent` in the `.Designer.cs` file. Runtime measurement after fonts, DPI, data and handles settle belongs in regular code and may use a shared helper. Do not confuse measurement with moving static composition into `CreateDetailsPanel()` or `SetupLayout()`. See **winforms-designer-code** for serialization rules.
 
 ## Core Layout Principles
 
@@ -25,8 +25,12 @@ Fluent layout strategies for scalable, DPI-aware WinForms form designs using Tab
 `AutoSize = false` and explicit width and height (`Size` is sufficient) for every
 numeric editor, including runtime-created ones. Fit the longest formatted value
 and spin buttons at the existing design DPI, retain DPI scaling, and refresh
-font-appropriate height on show/font changes where needed. Validate larger fonts;
-an AutoSize table is not a substitute for sizing the editor itself.
+font-appropriate height on show/font changes. Explicit `Size` alone is not enough:
+call `GetPreferredSize`/`PreferredHeight`, then externally enforce a measured
+`MinimumSize` using both formatted range endpoints, sign, culture-specific
+separators/decimals and spin-button chrome. DomainUpDown needs its longest item.
+Do not recurse into an up/down's private edit child, even though UpDownBase is a
+ContainerControl. Validate larger fonts; an AutoSize table is not a substitute.
 
 **DPI Settings:**
 
@@ -79,7 +83,13 @@ AutoSize > Percent > Absolute
 | **Percent** | Content columns | `Top \| Bottom \| Left \| Right` | Distribute by reasoning |
 | **Absolute** | Fixed content only | Varies | Icons, buttons (avoid when possible) |
 
-**Default:** Anchor labels and controls that should retain their preferred size. Docking is intentional for a value control that must fill its cell (for example, a multiline editor), an equal-size dialog button, or a nested content container/GroupBox that must fill the available width. Use `DockStyle.Fill` for those cases; do not indiscriminately dock every label or AutoSize child. Docking a TableLayoutPanel to its Form or a layout inside its GroupBox is also valid.
+AutoSize labels, buttons, check boxes and radio buttons can use `DockStyle.Fill`
+in AutoSize cells so their preferred demand pushes the cell outward. Insert
+explicit `"\n"` at readable breaks for long static captions (`"/n"` is not a
+newline). Use GrowAndShrink where the control exposes AutoSizeMode; Label,
+CheckBox and RadioButton do not. Docking/anchoring only arranges an allocated
+rectangle: it does not promise a useful minimum for an empty editor or viewport.
+Use explicit measured minima for those controls, then allow them to stretch.
 
 ### Row Sizing Rules
 
@@ -100,8 +110,8 @@ For nested content, set both `AutoSize = true` and `AutoSizeMode = AutoSizeMode.
 
 **Padding:**
 
-- `Padding` does NOT affect TableLayoutPanel cells
-- Use for container controls only
+- TableLayoutPanel `Padding` reserves the outer content inset, not per-cell gaps
+- Use child `Margin` for cell spacing and button `Padding` for caption breathing room
 
 ## Example: Basic Form Layout (Designer-Compatible)
 
@@ -622,7 +632,27 @@ public class PresentationForm : Form
 
 ### Example: Modal Dialog (Designer-Compatible)
 
-For a **non-resizable** dialog, size the outer container to its content: use `AutoSize`/`GrowAndShrink` on the layout and Form, `AutoSize` rows for prompt, input, and button panel, and dock the layout `Top` into a scrollable Form. Do **not** use a percent-height spring or `DockStyle.Fill` on the root: the content, not an arbitrary initial `ClientSize`, determines required height. The `ClientSize` below is a Designer starting value, not a height constraint. At runtime, limit the window to the current monitor's working area and keep overflow reachable through `AutoScroll` (example after the Designer code).
+Do not autosize a Form around a `Dock=Top` child: width measurement can feed the
+already-shrunk width back into wrapping labels and collapse the dialog. Do not
+make the Form scrollable: that scrolls OK/Cancel off screen.
+
+Use the same shell for content-sized and resizable modals: Form `AutoSize=false`,
+`AutoScroll=false`; root Fill table with a Percent100 **viewport** row and an
+AutoSize **footer** row. The Panel viewport alone scrolls. Its inner content
+table is AutoSize/GrowAndShrink with AutoSize input rows and Dock=Top. A resizable
+working view can use a Percent row and all-side anchors, but must advertise a
+minimum working area. The Percent viewport row is not an empty spring.
+
+Measure bottom-up after font, DPI and runtime values settle. Empty single-line
+editors need a font-based text capacity and chrome; masked editors must also fit
+the mask. Multi-line editors, lists, trees, grids and document controls need a
+task-appropriate minimum working client area (for example several visible lines
+and columns), not just passive anchoring. Measure the footer separately, including
+button padding, margins and its right inset. Initial client size is the union of
+these demands plus container insets, not the current shrunken bounds. Add actual
+nonclient chrome once, clamp the outer size/location to the owner's monitor's
+WorkingArea, then arrange. A capped viewport may scroll horizontally rather than
+overlap adjacent controls. Never force the content minimum onto the whole Form.
 
 ```csharp
 // InputDialog.cs (main file)
@@ -634,6 +664,7 @@ public partial class InputDialog : Form
     {
         InitializeComponent();
         _lblPrompt.Text = prompt;
+        Sensored.UiSupport.DialogLayout.Attach(this, _layoutPanel, _buttonPanel, sizeToContent: true);
     }
 }
 
@@ -643,6 +674,8 @@ partial class InputDialog
     private void InitializeComponent()
     {
         _layoutPanel = new TableLayoutPanel();
+        _root = new TableLayoutPanel();
+        _viewport = new Panel();
         _lblPrompt = new Label();
         _txtInput = new TextBox();
         _buttonPanel = new TableLayoutPanel();
@@ -660,16 +693,26 @@ partial class InputDialog
         _layoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         _layoutPanel.Controls.Add(_lblPrompt, 0, 0);
         _layoutPanel.Controls.Add(_txtInput, 0, 1);
-        _layoutPanel.Controls.Add(_buttonPanel, 0, 2);
         _layoutPanel.Dock = DockStyle.Top;
         _layoutPanel.Location = new Point(0, 0);
         _layoutPanel.Name = "_layoutPanel";
-        _layoutPanel.RowCount = 3;
-        _layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layoutPanel.RowCount = 2;
         _layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layoutPanel.Size = new Size(350, 150);
         _layoutPanel.TabIndex = 0;
+        _root.Dock = DockStyle.Fill;
+        _root.ColumnCount = 1;
+        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _root.RowCount = 2;
+        _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _root.Controls.Add(_viewport, 0, 0);
+        _root.Controls.Add(_buttonPanel, 0, 1);
+        _viewport.Dock = DockStyle.Fill;
+        _viewport.AutoScroll = true;
+        _viewport.Padding = new Padding(12);
+        _viewport.Controls.Add(_layoutPanel);
 
         // _lblPrompt
         _lblPrompt.AutoSize = true;
@@ -728,12 +771,11 @@ partial class InputDialog
         AcceptButton = _btnOK;
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        AutoScroll = true;
-        AutoSize = true;
-        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        AutoScroll = false;
+        AutoSize = false;
         CancelButton = _btnCancel;
         ClientSize = new Size(350, 150);
-        Controls.Add(_layoutPanel);
+        Controls.Add(_root);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -750,6 +792,8 @@ partial class InputDialog
     }
 
     private TableLayoutPanel _layoutPanel;
+    private TableLayoutPanel _root;
+    private Panel _viewport;
     private Label _lblPrompt;
     private TextBox _txtInput;
     private TableLayoutPanel _buttonPanel;
@@ -758,18 +802,19 @@ partial class InputDialog
 }
 ```
 
-The Form's working-area cap belongs in `InputDialog.cs`, **not** in `InitializeComponent`. After placement on the owner's monitor, cap the *outer* window size and re-layout; when content exceeds it, `AutoScroll` keeps the prompt, input and buttons reachable. For example, in the main partial class (alongside the constructor above):
+The sample uses this repository's shared `src\Shared\DialogLayout.cs`, linked into
+both apps. It measures editor and scrolling-table minima at runtime, sizes the
+window independently of Form.AutoSize and keeps the separate footer fixed.
+Do not copy the type name into an unrelated app without implementing the same
+contract. Reuse an equivalent existing service there.
 
-```csharp
-protected override void OnShown(EventArgs e)
-{
-    base.OnShown(e);
-    MaximumSize = Screen.FromControl(this).WorkingArea.Size;
-    PerformLayout();
-}
-```
-
-Re-evaluate when the monitor/DPI changes; do not set an arbitrary fixed height or rely on clipping at the display edge. At 10, 18, 24 and 36 pt, test with a long prompt and keyboard access to the buttons.
+Re-evaluate after font, DPI, monitor and content changes, without accumulating
+prior computed minima. Preserve valid user-restored sizes for resizable dialogs;
+clamp them, rather than always reopening at natural size. If the footer itself
+cannot fit horizontally, use a measured multi-row footer outside the viewport.
+At 10, 18, 24 and 36 pt, test real long prompts, empty and extreme-valued editors,
+all options pages (including initially inactive ones), small working areas,
+Tab/Shift+Tab/Enter/Escape, and that scrolling never changes action bounds.
 
 **Usage:**
 
@@ -815,7 +860,10 @@ Put the dialog buttons in their **own nested `TableLayoutPanel`**, docked to fil
 
 For captions over 20 characters, choose a readable breakpoint and explicitly insert `"\n"` in the button's Designer `Text` assignment (for example, `_btnApply.Text = "Apply selected\nsettings";`). Do not rely on automatic wrapping. Keep all instantiation, row/column styles, margins, docking, and literal text assignments declarative in `InitializeComponent`.
 
-**Pixel-equality caveat (verified in the current app at 10/18/24/36 pt):** Equal percentage columns alone can leave neighboring `AutoSize` buttons **2–3 px different** because of WinForms measurement/rounding. When *strict measured pixel equality* is required, the parent Form applies **both** runtime steps to its visible buttons: (1) clear any previous per-button width caps, measure each button's natural preferred width, and set every visible `Button.MinimumSize.Width` to the largest measured width; (2) let the `TableLayoutPanel` lay out, find the **minimum displayed `Button.Width`**, and set every visible `Button.MaximumSize.Width` to that value. Re-layout and check that every visible button has the same width without clipping its caption. The **button panel remains `AutoSize`/`GrowAndShrink` and `DockStyle.Fill` in the parent's `AutoSize` row**; do **not** cap the panel's `MaximumSize.Width`. Repeat the measurement and cap after font, DPI, visibility, or caption changes, clearing stale per-button caps first and guarding against recursive layout updates. This per-button procedure produced pixel-equal buttons at 10, 18, 24 and 36 pt in the current app. Measurement and equalization belong in regular Form code after `InitializeComponent`, **never in `InitializeComponent` or `.Designer.cs`**.
+Equal percentage columns can differ by one or two pixels through rounding.
+Measure natural button demands and set a shared minimum before layout if needed.
+Do not cap buttons to the smallest displayed width: that may already be clipped.
+Never set per-button MaximumSize to force pixel equality at the expense of text.
 
 ## Window Position Management
 
@@ -918,12 +966,12 @@ Verify keyboard-only navigation works: Tab, Shift+Tab, Enter, Escape.
 
 ### DON'T
 
-❌ Dock every TableLayoutPanel child indiscriminately
+❌ Rely on docking/anchoring as a substitute for minimum content demand
 ❌ Put real controls into an unoccupied percent spring row
 ❌ Use FlowLayoutPanel for strictly equal-size modal buttons
 ❌ Create one mega-grid for entire form
 ❌ Use Absolute sizing unless necessary
-❌ Forget Padding doesn't work in TableLayoutPanel
+❌ Confuse container Padding with per-cell Margin
 ❌ Save maximized Location/Size as normal window bounds
 ❌ Skip accessibility properties
 ❌ Design layouts that don't scale

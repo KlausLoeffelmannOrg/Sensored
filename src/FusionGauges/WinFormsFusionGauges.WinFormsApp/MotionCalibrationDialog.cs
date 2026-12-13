@@ -16,6 +16,7 @@ internal sealed partial class MotionCalibrationDialog : Form
     {
         InitializeComponent();
         ShowStep();
+        Sensored.UiSupport.DialogLayout.Attach(this, _layout, _buttons);
     }
 
     internal MotionCalibrationDialog(SensorHub hub, Font font) : this()

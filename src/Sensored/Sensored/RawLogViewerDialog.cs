@@ -14,6 +14,7 @@ internal sealed partial class RawLogViewerDialog : Form
     private readonly string? _initialPath;
     private readonly string? _preferredDirectory;
     private readonly ReadingFormats _readingFormats;
+    private readonly UiSupport.DialogLayout _dialogLayout;
     private RawRecordingTimelineIndex? _index;
     private string? _lastOpenedPath;
     private string? _sourceFolder;
@@ -38,6 +39,7 @@ internal sealed partial class RawLogViewerDialog : Form
         SetupTimelineOptions();
         Disposed += OnViewerDisposed;
         RefreshCommands();
+        _dialogLayout = UiSupport.DialogLayout.Attach(this, _contentLayout, _toolStrip);
     }
 
     /// <summary>Gets the last file or folder opened in this dialog.</summary>
@@ -393,6 +395,7 @@ internal sealed partial class RawLogViewerDialog : Form
             BuildColumns();
             _grid.RowTemplate.Height = _grid.Font.Height + 9;
             _editorPanel.Visible = true;
+            _dialogLayout.Refresh();
             RawRecordingTimelineIndex index = await Task.Run(
                 () => RawRecordingTimelineIndex.BuildAsync(path, token, _resolutionMilliseconds), token);
             if (IsDisposed)

@@ -92,7 +92,11 @@ Use one Designer-compatible UserControl per options tab, with a declarative
 Designer file. Prefer content-sized rows, aligned captions, sensible numeric
 widths, auto-sized buttons, and consistent spacing. Constrain large dialogs to
 the available working area and keep clipped content scrollable and keyboard
-reachable. Follow the dedicated DPI/layout skill, not fixed screenshot pixels.
+reachable. Modal actions are always visible in a non-scrolling sibling footer,
+not merely reachable by scrolling. Measure content demand independently of the
+viewport, including minimum working areas for lists/editors and externally
+measured up/down minima. Follow the dedicated DPI/layout skill, not fixed
+screenshot pixels or Form.AutoSize around a docked child.
 
 When internal and external edit/diff tooling coexist, make the mode explicit.
 Enable external paths only in external mode; a missing editor or diff path

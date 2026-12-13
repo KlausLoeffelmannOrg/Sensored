@@ -382,47 +382,7 @@ internal sealed class RoadLearningQuizDialog : Form
         _detailsOpen = true;
         try
         {
-            using Form details = new()
-            {
-                Text = "Frozen guess evidence - question dismissed",
-                Size = new Size(1150, 480),
-                StartPosition = FormStartPosition.CenterParent,
-                Font = Font,
-                AutoScaleMode = AutoScaleMode.Dpi
-            };
-            DataGridView table = new()
-            {
-                Dock = DockStyle.Fill,
-                ReadOnly = true,
-                AllowUserToAddRows = false,
-                AllowUserToDeleteRows = false,
-                RowHeadersVisible = false,
-                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.AllCells,
-                AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells
-            };
-            foreach (string column in new[] { "Source", "Sensors", "Samples", "Speed m/s", "Accel m/s2", "RPM",
-                "Vibration g SD", "Pitch deg", "Gyro deg/s", "Evidence %", "Reason" })
-            {
-                table.Columns.Add(column, column);
-            }
-
-            foreach (RoadSourceEvidence source in question.Sources)
-            {
-                table.Rows.Add(source.Abbreviation, source.Sensors, source.Samples, Format(source.Speed),
-                    Format(source.Acceleration), Format(source.Rpm), Format(source.Vibration), Format(source.Pitch),
-                    Format(source.AngularRate), $"{source.Contribution:0.0}", source.Explanation);
-            }
-
-            Label heading = new()
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                Padding = new Padding(10),
-                Text = $"{RoadConditions.Headline(question.Condition, question.Level)}; {question.Start:T} - {question.End:T}\r\n"
-                    + "Percentages are normalized rule-evidence shares, not independent probability gains. RPM and gyro are context only."
-            };
-            details.Controls.Add(table);
-            details.Controls.Add(heading);
+            using RoadLearningEvidenceDialog details = new(question, Font);
             details.ShowDialog(this);
         }
         finally

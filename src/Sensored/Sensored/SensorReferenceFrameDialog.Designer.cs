@@ -20,6 +20,7 @@ partial class SensorReferenceFrameDialog
     {
         components = new System.ComponentModel.Container();
         _layout = new TableLayoutPanel();
+        _contentViewport = new Panel();
         _captionLabel = new Label();
         _noteLabel = new Label();
         _view = new WarpToolkit.WinForms.Sensors.DirectX.TabletOrientationView();
@@ -61,14 +62,12 @@ partial class SensorReferenceFrameDialog
         _layout.Controls.Add(_liveLabel, 0, 3);
         _layout.Controls.Add(_offsetLayout, 0, 4);
         _layout.Controls.Add(_swapPitchAndRollCheckBox, 0, 5);
-        _layout.Controls.Add(_buttonLayout, 0, 6);
         _layout.Dock = DockStyle.Top;
         _layout.Location = new Point(0, 0);
         _layout.Margin = new Padding(3);
         _layout.Name = "_layout";
         _layout.Padding = new Padding(12);
-        _layout.RowCount = 7;
-        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layout.RowCount = 6;
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -129,6 +128,7 @@ partial class SensorReferenceFrameDialog
         //
         _offsetLayout.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _offsetLayout.AutoSize = true;
+        _offsetLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _offsetLayout.ColumnCount = 3;
         _offsetLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _offsetLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -270,6 +270,8 @@ partial class SensorReferenceFrameDialog
         _buttonLayout.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _buttonLayout.AutoSize = true;
         _buttonLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _buttonLayout.Dock = DockStyle.Bottom;
+        _buttonLayout.Padding = new Padding(12);
         _buttonLayout.ColumnCount = 4;
         _buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
         _buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
@@ -297,7 +299,7 @@ partial class SensorReferenceFrameDialog
         _captureButton.Name = "_captureButton";
         _captureButton.Size = new Size(146, 23);
         _captureButton.TabIndex = 0;
-        _captureButton.Text = "Capture current pose as zero";
+        _captureButton.Text = "Capture current\npose as zero";
         _captureButton.UseVisualStyleBackColor = true;
         _captureButton.Click += OnCaptureClick;
         //
@@ -353,12 +355,17 @@ partial class SensorReferenceFrameDialog
         AcceptButton = _okButton;
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        AutoScroll = true;
+        _contentViewport.AutoScroll = true;
+        _contentViewport.Dock = DockStyle.Fill;
+        _contentViewport.Name = "_contentViewport";
+        _contentViewport.Controls.Add(_layout);
+        AutoScroll = false;
         AutoSize = false;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         CancelButton = _cancelButton;
         ClientSize = new Size(640, 640);
-        Controls.Add(_layout);
+        Controls.Add(_contentViewport);
+        Controls.Add(_buttonLayout);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -381,6 +388,7 @@ partial class SensorReferenceFrameDialog
     }
 
     private TableLayoutPanel _layout;
+    private Panel _contentViewport;
     private Label _captionLabel;
     private Label _noteLabel;
     private WarpToolkit.WinForms.Sensors.DirectX.TabletOrientationView _view;

@@ -10,6 +10,7 @@ internal sealed partial class SessionNameDialog : Form
         InitializeComponent();
         Font = font;
         _name.Text = prefix;
+        Sensored.UiSupport.DialogLayout.Attach(this, _layout, _buttons, sizeToContent: true);
     }
 
     internal string SessionName => _name.Text.Trim();

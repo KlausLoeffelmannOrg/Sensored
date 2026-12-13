@@ -1,5 +1,9 @@
 # Declarative adaptive layouts
 
+> Historical snapshot, not current guidance. Use [layout-examples.md](layout-examples.md)
+> and [layout-rules.md](layout-rules.md). In particular, do not copy Form.AutoSize,
+> a scrolling footer, passive working-area sizing, or older editor-width rules.
+
 ## Contents
 
 - [Standard modal footer](#standard-modal-footer)

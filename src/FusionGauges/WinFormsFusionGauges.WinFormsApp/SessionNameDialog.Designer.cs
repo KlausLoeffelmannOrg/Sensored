@@ -17,6 +17,7 @@ partial class SessionNameDialog
     private void InitializeComponent()
     {
         _layout = new TableLayoutPanel();
+        _contentViewport = new Panel();
         _name = new TextBox();
         _hint = new Label();
         _ok = new Button();
@@ -25,16 +26,16 @@ partial class SessionNameDialog
         _layout.SuspendLayout();
         _buttons.SuspendLayout();
         SuspendLayout();
-        _layout.Dock = DockStyle.Fill;
+        _layout.Dock = DockStyle.Top;
+        _layout.AutoSize = true;
+        _layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _layout.ColumnCount = 1;
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _layout.RowCount = 3;
+        _layout.RowCount = 2;
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         _layout.Controls.Add(_hint, 0, 0);
         _layout.Controls.Add(_name, 0, 1);
-        _layout.Controls.Add(_buttons, 0, 2);
         _hint.Text = "Session prefix - enter only while parked";
         _hint.AutoSize = true;
         _hint.Margin = new Padding(12);
@@ -42,9 +43,12 @@ partial class SessionNameDialog
         _name.Margin = new Padding(12);
         _name.AccessibleName = "Recording session prefix";
         _buttons.AutoSize = true;
-        _buttons.Anchor = AnchorStyles.Right | AnchorStyles.Bottom;
-        _buttons.Controls.Add(_ok);
+        _buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _buttons.Dock = DockStyle.Bottom;
+        _buttons.FlowDirection = FlowDirection.RightToLeft;
+        _buttons.Padding = new Padding(12);
         _buttons.Controls.Add(_cancel);
+        _buttons.Controls.Add(_ok);
         _ok.Text = "Record";
         _ok.AutoSize = true;
         _ok.MinimumSize = new Size(140, 48);
@@ -63,7 +67,11 @@ partial class SessionNameDialog
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
         Text = "New recording";
-        Controls.Add(_layout);
+        _contentViewport.AutoScroll = true;
+        _contentViewport.Dock = DockStyle.Fill;
+        _contentViewport.Controls.Add(_layout);
+        Controls.Add(_contentViewport);
+        Controls.Add(_buttons);
         _layout.ResumeLayout(false);
         _layout.PerformLayout();
         _buttons.ResumeLayout(false);
@@ -72,6 +80,7 @@ partial class SessionNameDialog
     }
 
     private TableLayoutPanel _layout;
+    private Panel _contentViewport;
     private TextBox _name;
     private Label _hint;
     private Button _ok;

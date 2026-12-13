@@ -9,6 +9,302 @@ namespace Sensored.Tests;
 public sealed class SensoredDialogLayoutTests
 {
     [Theory]
+    [InlineData(10f)]
+    [InlineData(18f)]
+    [InlineData(24f)]
+    [InlineData(36f)]
+    public void FuelFillMeasuresInputsAndKeepsActionsOutsideScrollingContent(float points)
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Font font = new(SystemFonts.MessageBoxFont!.FontFamily, points);
+            using FuelFillDialog dialog = new(
+                new FuelFillEvent(DateTimeOffset.Now, 20, 70),
+                WarpToolkit.WinForms.DirectX.Gauges.D2DFuelUnit.Liters);
+            dialog.Font = font;
+            dialog.ShowInTaskbar = false;
+            dialog.Opacity = 0;
+            dialog.Show();
+            Application.DoEvents();
+
+            Panel viewport = Find<Panel>(dialog, "_contentViewport");
+            TableLayoutPanel content = Find<TableLayoutPanel>(dialog, "_layout");
+            TableLayoutPanel footer = Find<TableLayoutPanel>(dialog, "_footerPanel");
+            Assert.False(dialog.AutoSize);
+            Assert.False(dialog.AutoScroll);
+            Assert.True(viewport.AutoScroll);
+            Assert.Same(dialog, footer.Parent);
+            Assert.True(content.Width >= content.GetPreferredSize(Size.Empty).Width);
+            Assert.True(content.Width > dialog.Font.Height * 12);
+            AssertContentFits(content);
+            AssertNumericEditorsFit(dialog);
+            Assert.True(dialog.ClientRectangle.Contains(footer.Bounds));
+
+            dialog.Size = new Size(
+                Math.Max(dialog.MinimumSize.Width, 540),
+                Math.Max(dialog.MinimumSize.Height, 300));
+            dialog.PerformLayout();
+            Rectangle fixedBounds = footer.Bounds;
+            viewport.ScrollControlIntoView(Find<NumericUpDown>(dialog, "_amountUpDown"));
+            Application.DoEvents();
+            Assert.Equal(fixedBounds, footer.Bounds);
+            Assert.True(dialog.ClientRectangle.Contains(footer.Bounds));
+            AssertContentFits(content);
+            AssertNumericEditorsFit(dialog);
+            Assert.True(footer.Top >= viewport.Bottom);
+            Assert.All(footer.Controls.OfType<TableLayoutPanel>().SelectMany(panel => panel.Controls.OfType<Button>()),
+                button => Assert.True(button.Height >= button.GetPreferredSize(Size.Empty).Height));
+        });
+
+    [Theory]
+    [InlineData(10f)]
+    [InlineData(18f)]
+    [InlineData(24f)]
+    [InlineData(36f)]
+    public void AllOptionsPagesPreserveContentDemandInSmallViewports(float points)
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Font font = new(SystemFonts.MessageBoxFont!.FontFamily, points);
+            using OptionsDialog dialog = new(DemoOptions.Default, bluetoothScanner: new EmptyBluetoothScanner());
+            dialog.Font = font;
+            dialog.ShowInTaskbar = false;
+            dialog.Opacity = 0;
+            dialog.Show();
+            Application.DoEvents();
+            dialog.Size = new Size(Math.Max(720, dialog.MinimumSize.Width), Math.Max(500, dialog.MinimumSize.Height));
+            TabControl tabs = Find<TabControl>(dialog, "_tabControl");
+            Control footer = FindControl(dialog, "_buttonPanel")!;
+
+            foreach (TabPage page in tabs.TabPages)
+            {
+                tabs.SelectedTab = page;
+                Application.DoEvents();
+                AssertContentFits(page);
+                AssertNumericEditorsFit(page);
+                Assert.True(dialog.ClientRectangle.Contains(
+                    dialog.RectangleToClient(footer.RectangleToScreen(footer.ClientRectangle))), page.Text);
+            }
+        });
+
+    [Theory]
+    [InlineData(10f)]
+    [InlineData(18f)]
+    [InlineData(24f)]
+    [InlineData(36f)]
+    public void FusionOptionsPagesKeepReadableInputsAndScrollableContent(float points)
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Font font = new(SystemFonts.MessageBoxFont!.FontFamily, points);
+            using WinFormsFusionGauges.WinFormsApp.OptionsDialog dialog = new(new(), font);
+            dialog.Opacity = 0;
+            dialog.Show();
+            Application.DoEvents();
+            dialog.Size = new Size(Math.Max(720, dialog.MinimumSize.Width), Math.Max(500, dialog.MinimumSize.Height));
+            WarpToolkit.WinForms.Containers.FluentTabControl tabs =
+                Field<WarpToolkit.WinForms.Containers.FluentTabControl>(dialog, "_tabs");
+
+            for (int index = 0; index < 4; index++)
+            {
+                tabs.CurrentTabIndex = index;
+                Application.DoEvents();
+                Control page = tabs.CurrentTab!;
+                AssertContentFits(page);
+                AssertNumericEditorsFit(page);
+                Control footer = Field<Control>(dialog, "_buttons");
+                Assert.True(dialog.ClientRectangle.Contains(footer.Bounds));
+                Assert.False(footer.Parent is ScrollableControl { AutoScroll: true });
+            }
+        });
+
+    [Theory]
+    [InlineData(10f)]
+    [InlineData(36f)]
+    public void RemainingModalSurfacesKeepContentDemandAndPinnedActions(float points)
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Font font = new(SystemFonts.MessageBoxFont!.FontFamily, points);
+            (Func<Form> Create, string Content, string Actions)[] cases =
+            [
+                (() => new SensorReferenceFrameDialog(default, "Reference", dialogFont: font), "_layout", "_buttonLayout"),
+                (() => new WinFormsFusionGauges.WinFormsApp.SessionNameDialog("drive", font), "_layout", "_buttons"),
+                (() => new WinFormsFusionGauges.WinFormsApp.MotionCalibrationDialog(), "_layout", "_buttons"),
+                (() => new WinFormsFusionGauges.WinFormsApp.CanDiagnosticResultsDialog(), "_layout", "_close"),
+                (() => new RoadLearningEvidenceDialog(), "_layout", "_closeButton"),
+                (() => new EvaluationStatusDialog(), "_rootLayout", "_buttonLayout"),
+                (() => new RawLogViewerDialog(DemoOptions.Default.ReadingFormats, DemoOptions.Default.ToolbarSize),
+                    "_contentLayout", "_toolStrip")
+            ];
+            foreach ((Func<Form> create, string contentName, string actionsName) in cases)
+            {
+                using Form dialog = create();
+                dialog.Font = font;
+                dialog.Opacity = 0;
+                dialog.Show();
+                Application.DoEvents();
+                Control content = Field<Control>(dialog, contentName);
+                Control actions = Field<Control>(dialog, actionsName);
+                AssertContentFits(content);
+                AssertNumericEditorsFit(dialog);
+                Assert.True(Screen.FromControl(dialog).WorkingArea.Contains(dialog.Bounds), dialog.GetType().Name);
+                Assert.True(dialog.ClientRectangle.Contains(actions.Bounds), dialog.GetType().Name);
+
+                dialog.Size = new Size(Math.Max(640, dialog.MinimumSize.Width), Math.Max(400, dialog.MinimumSize.Height));
+                Application.DoEvents();
+                AssertContentFits(content);
+                AssertNumericEditorsFit(dialog);
+                Assert.True(dialog.ClientRectangle.Contains(actions.Bounds), dialog.GetType().Name);
+                Assert.False(actions.Parent is ScrollableControl { AutoScroll: true });
+            }
+        });
+
+    [Fact]
+    public void MeasurementIsRepeatableAndReflowsTheFooterWithinASmallWorkingArea()
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Font large = new(SystemFonts.MessageBoxFont!.FontFamily, 36f);
+            using Font small = new(SystemFonts.MessageBoxFont!.FontFamily, 10f);
+            using FuelFillDialog dialog = new(new FuelFillEvent(DateTimeOffset.Now, 20, 70),
+                WarpToolkit.WinForms.DirectX.Gauges.D2DFuelUnit.Liters);
+            dialog.Font = small;
+            dialog.Opacity = 0;
+            dialog.Show();
+            Application.DoEvents();
+            int originalMinimum = Find<NumericUpDown>(dialog, "_amountUpDown").MinimumSize.Width;
+            dialog.Font = large;
+            Application.DoEvents();
+            AssertNumericEditorsFit(dialog);
+
+            Type policyType = typeof(FuelFillDialog).Assembly.GetType("Sensored.UiSupport.DialogLayout")!;
+            Control footer = Field<Control>(dialog, "_footerPanel");
+            object policy = Field<object>(dialog, "_dialogLayout");
+            MethodInfo fit = policyType.GetMethod("FitToWorkingArea", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Rectangle area = new(0, 0, 360, 520);
+            fit.Invoke(policy, [area]);
+            dialog.PerformLayout();
+            Assert.True(area.Contains(dialog.Bounds));
+            Assert.True(dialog.ClientRectangle.Contains(footer.Bounds));
+            TableLayoutPanel buttons = Field<TableLayoutPanel>(dialog, "_buttonPanel");
+            Assert.True(buttons.RowCount > 1);
+            AssertContentFits(buttons);
+            Rectangle stable = dialog.Bounds;
+            fit.Invoke(policy, [area]);
+            Assert.Equal(stable, dialog.Bounds);
+
+            dialog.Font = small;
+            Application.DoEvents();
+            Assert.Equal(originalMinimum, Find<NumericUpDown>(dialog, "_amountUpDown").MinimumSize.Width);
+            AssertNumericEditorsFit(dialog);
+        });
+
+    private static T Field<T>(Form form, string name)
+        => (T)form.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+
+    private static void AssertContentFits(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            if (!child.Visible)
+            {
+                continue;
+            }
+
+            if (parent is TableLayoutPanel)
+            {
+                Assert.True(parent.ClientRectangle.Contains(child.Bounds),
+                    $"{parent.Name}: {child.Name} {child.Bounds} exceeds {parent.ClientRectangle}.");
+                Control[] siblings = parent.Controls.Cast<Control>()
+                    .Where(sibling => sibling != child && sibling.Visible).ToArray();
+                Assert.All(siblings, sibling => Assert.False(sibling.Bounds.IntersectsWith(child.Bounds),
+                    $"{parent.Name}: {child.Name} {child.Bounds} overlaps {sibling.Name} {sibling.Bounds}."));
+            }
+            else if (parent is ScrollableControl { AutoScroll: true } viewport)
+            {
+                Assert.True(viewport.DisplayRectangle.Size.Width >= child.MinimumSize.Width);
+                Assert.True(viewport.DisplayRectangle.Size.Height >= child.MinimumSize.Height);
+                Control[] targets = Leaves(child)
+                    .Where(control => control.Visible
+                        && control.Width <= viewport.ClientSize.Width
+                        && control.Height <= viewport.ClientSize.Height).ToArray();
+                if (targets.Length > 0)
+                {
+                    Control[] edges =
+                    [
+                        targets.MaxBy(control => control.Parent!.RectangleToScreen(control.Bounds).Right)!,
+                        targets.MaxBy(control => control.Parent!.RectangleToScreen(control.Bounds).Bottom)!
+                    ];
+                    foreach (Control target in edges)
+                    {
+                        viewport.ScrollControlIntoView(target);
+                        Rectangle bounds = viewport.RectangleToClient(target.Parent!.RectangleToScreen(target.Bounds));
+                        Assert.True(viewport.ClientRectangle.Contains(bounds),
+                            $"{target.Name} {bounds} cannot be scrolled into {viewport.ClientRectangle}.");
+                    }
+                }
+            }
+
+            if (child is ContainerControl or Panel or GroupBox)
+            {
+                AssertContentFits(child);
+            }
+        }
+    }
+
+    private static IEnumerable<Control> Leaves(Control root)
+    {
+        if (root is UpDownBase or TextBoxBase or ComboBox or ListBox or ListView or TreeView or DataGridView
+            || root.Controls.Count == 0)
+        {
+            yield return root;
+            yield break;
+        }
+
+        foreach (Control child in root.Controls)
+        {
+            foreach (Control leaf in Leaves(child))
+            {
+                yield return leaf;
+            }
+        }
+    }
+
+    private static void AssertNumericEditorsFit(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            if (child is NumericUpDown numeric)
+            {
+                int textWidth = TextRenderer.MeasureText(
+                    numeric.Maximum.ToString($"F{numeric.DecimalPlaces}", System.Globalization.CultureInfo.CurrentCulture),
+                    numeric.Font).Width;
+                Assert.True(numeric.Width >= textWidth + numeric.LogicalToDeviceUnits(20), numeric.Name);
+                Assert.True(numeric.Height >= numeric.PreferredHeight, numeric.Name);
+                TextBoxBase edit = Assert.Single(numeric.Controls.OfType<TextBoxBase>());
+                Assert.True(numeric.ClientRectangle.Contains(edit.Bounds),
+                    $"{numeric.Name}: private editor {edit.Bounds} exceeds {numeric.ClientRectangle}.");
+            }
+            else if (child is ContainerControl or Panel or GroupBox or TabControl)
+            {
+                AssertNumericEditorsFit(child);
+            }
+        }
+    }
+
+    private sealed class EmptyBluetoothScanner : WarpToolkit.Windows.Bluetooth.IBluetoothDeviceScanner
+    {
+        public Task<IReadOnlyList<WarpToolkit.Windows.Bluetooth.BluetoothDeviceInfo>> ScanAsync(
+            WarpToolkit.Windows.Bluetooth.BluetoothScanOptions options,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<WarpToolkit.Windows.Bluetooth.BluetoothDeviceInfo>>([]);
+
+        public async IAsyncEnumerable<WarpToolkit.Windows.Bluetooth.BluetoothDeviceInfo> WatchAsync(
+            WarpToolkit.Windows.Bluetooth.BluetoothScanOptions options,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+    }
+
+    [Theory]
     [InlineData(9f)]
     [InlineData(12f)]
     [InlineData(18f)]

@@ -187,13 +187,16 @@ public sealed class EvaluationStatusDialogTests
 
     private static void AssertContained(Control parent)
     {
+        Rectangle available = parent is ScrollableControl { AutoScroll: true } viewport
+            ? viewport.DisplayRectangle
+            : parent.ClientRectangle;
         foreach (Control child in parent.Controls)
         {
             Assert.True(child.Width > 0 && child.Height > 0, child.Name);
             Assert.True(
-                child.Bounds.Right <= parent.ClientSize.Width + 2
-                    && child.Bounds.Bottom <= parent.ClientSize.Height + 2,
-                $"{child.Name} {child.Bounds} exceeds {parent.Name} {parent.ClientSize}.");
+                child.Bounds.Right <= available.Right + 2
+                    && child.Bounds.Bottom <= available.Bottom + 2,
+                $"{child.Name} {child.Bounds} exceeds {parent.Name} {available}.");
             AssertContained(child);
         }
     }

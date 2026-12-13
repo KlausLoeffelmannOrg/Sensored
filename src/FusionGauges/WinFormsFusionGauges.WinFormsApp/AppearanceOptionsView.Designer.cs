@@ -29,6 +29,7 @@ partial class AppearanceOptionsView
         SuspendLayout();
         _layout.Dock = DockStyle.Top;
         _layout.AutoSize = true;
+        _layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _layout.ColumnCount = 2;
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
