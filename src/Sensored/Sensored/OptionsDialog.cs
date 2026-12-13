@@ -18,6 +18,7 @@ internal sealed partial class OptionsDialog : Form
     private readonly string? _routeDirectory;
     private Font? _toolbarFont;
     private readonly Action<string>? _reportBluetoothDiscoveryStatus;
+    private bool _restoredBounds;
 
     /// <summary>
     ///  Initializes a new instance of the <see cref="OptionsDialog"/> class.
@@ -55,7 +56,7 @@ internal sealed partial class OptionsDialog : Form
         BuildConsumptionPage();
         ApplySectionToolbar();
         LoadOptions();
-        UpDownHeightWorkaround.Attach(this);
+        UiSupport.DialogLayout.Attach(this, _rootLayout, _buttonPanel, preserveSize: () => _restoredBounds);
     }
 
     /// <summary>
@@ -67,7 +68,7 @@ internal sealed partial class OptionsDialog : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        DialogBoundsPlacement.Restore(this, _userSettings, BoundsSettingsKey);
+        _restoredBounds = DialogBoundsPlacement.Restore(this, _userSettings, BoundsSettingsKey);
     }
 
     /// <inheritdoc/>
@@ -398,12 +399,12 @@ internal sealed partial class OptionsDialog : Form
         => e.Value = ObdAdapters.GetName((ObdAdapterKind)e.ListItem!);
     private readonly CheckBox _confirmGpsChanges = new()
     {
-        Text = "Confirm temporary GPS receiver changes when selecting a source, profile or rate",
+        Text = "Confirm temporary GPS receiver changes\nwhen selecting a source, profile or rate",
         AutoSize = true
     };
     private readonly CheckBox _confirmSensorStart = new()
     {
-        Text = "Confirm that the vehicle is parked before starting receiver commands",
+        Text = "Confirm that the vehicle is parked\nbefore starting receiver commands",
         AutoSize = true
     };
     private readonly NumericUpDown _toolbarCommandTimeout = new()
@@ -470,20 +471,20 @@ internal sealed partial class OptionsDialog : Form
     private readonly SymbolToolStripButton _calibrationSectionButton = new() { Text = "Calibration" };
     private readonly RadioButton _sessionLockRadio = new()
     {
-        Text = "Legacy down-only capture (not a complete vehicle installation)",
+        Text = "Legacy down-only capture\n(not a complete vehicle installation)",
         Enabled = false,
         AutoSize = true,
         Checked = true
     };
     private readonly RadioButton _continuousRadio = new()
     {
-        Text = "Legacy motion learning (current uncertainty gates abstain)",
+        Text = "Legacy motion learning\n(current uncertainty gates abstain)",
         Enabled = false,
         AutoSize = true
     };
     private readonly CheckBox _staticMountCheckBox = new()
     {
-        Text = "Assume static mounted device and reuse the last accepted calibration",
+        Text = "Assume static mounted device and reuse\nthe last accepted calibration",
         Enabled = false,
         AutoSize = true
     };

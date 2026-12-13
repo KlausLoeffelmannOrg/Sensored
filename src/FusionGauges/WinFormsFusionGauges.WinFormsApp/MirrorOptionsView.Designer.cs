@@ -28,6 +28,7 @@ partial class MirrorOptionsView
         SuspendLayout();
         _layout.Dock = DockStyle.Top;
         _layout.AutoSize = true;
+        _layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _layout.ColumnCount = 2;
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -46,7 +47,7 @@ partial class MirrorOptionsView
         _layout.Controls.Add(_compression, 1, 3);
         _layout.Controls.Add(_hint, 0, 4);
         _layout.SetColumnSpan(_hint, 2);
-        _enabled.Text = "Publish finalized recordings as ZIPs to a OneDrive sync folder";
+        _enabled.Text = "Publish finalized recordings as ZIPs\nto a OneDrive sync folder";
         _enabled.AutoSize = true;
         _enabled.Margin = new Padding(8, 16, 8, 16);
         _folderLabel.Text = "Sync-folder base path:";

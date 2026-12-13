@@ -153,6 +153,7 @@ internal sealed partial class RawLogViewerDialog
         BuildV2Columns(index);
         _grid.RowCount = index.Count;
         _editorPanel.Visible = false;
+        _dialogLayout.Refresh();
         _statusLabel.Text = $"{index.Count:N0} recorded V2 buckets, {_resolutionMilliseconds} ms; valid-sample means."
             + " Right-click a column for precision. Raw selected row shows original values/provenance; no V2 editing.";
     }

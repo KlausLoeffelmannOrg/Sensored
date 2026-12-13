@@ -16,6 +16,7 @@ internal sealed partial class EvaluationStatusDialog : Form
     private readonly ListViewGroup _failedGroup = new("Failed") { Name = "Failed" };
     private readonly ListViewGroup _incompleteGroup = new("Incomplete") { Name = "Incomplete" };
     private readonly System.Windows.Forms.Timer _refreshTimer;
+    private readonly UiSupport.DialogLayout _dialogLayout;
     private BackgroundEvaluationController? _controller;
     private bool _applying;
     private bool _refreshDirty;
@@ -28,7 +29,7 @@ internal sealed partial class EvaluationStatusDialog : Form
     public EvaluationStatusDialog()
     {
         InitializeComponent();
-        UpDownHeightWorkaround.Attach(this);
+        _dialogLayout = UiSupport.DialogLayout.Attach(this, _rootLayout, _buttonLayout);
         _priorityComboBox.SelectedIndex = 0;
         _recordingsList.Groups.AddRange(
         [
@@ -179,6 +180,8 @@ internal sealed partial class EvaluationStatusDialog : Form
         {
             ShowRecordings(recordings);
         }
+
+        _dialogLayout.Refresh();
     }
 
     /// <summary>

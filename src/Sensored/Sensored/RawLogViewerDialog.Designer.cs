@@ -31,9 +31,13 @@ partial class RawLogViewerDialog
         _closeButton = new SymbolToolStripButton();
         _grid = new DataGridView();
         _rawGrid = new DataGridView();
-        _editorPanel = new Panel();
+        _contentViewport = new Panel();
+        _contentLayout = new TableLayoutPanel();
+        _gridsLayout = new TableLayoutPanel();
+        _editorPanel = new TableLayoutPanel();
+        _rangeActions = new FlowLayoutPanel();
         _rangeList = new CheckedListBox();
-        _editButtons = new FlowLayoutPanel();
+        _editButtons = new TableLayoutPanel();
         _selectRangeButton = new Button();
         _addRangeButton = new Button();
         _removeRangeButton = new Button();
@@ -152,7 +156,7 @@ partial class RawLogViewerDialog
         _rawGrid.AllowUserToAddRows = false;
         _rawGrid.AllowUserToDeleteRows = false;
         _rawGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-        _rawGrid.Dock = DockStyle.Right;
+        _rawGrid.Dock = DockStyle.Fill;
         _rawGrid.Name = "_rawGrid";
         _rawGrid.ReadOnly = true;
         _rawGrid.RowHeadersVisible = false;
@@ -162,9 +166,40 @@ partial class RawLogViewerDialog
         //
         // _editorPanel
         //
-        _editorPanel.Controls.Add(_rangeList);
-        _editorPanel.Controls.Add(_editButtons);
-        _editorPanel.Dock = DockStyle.Bottom;
+        _contentViewport.Dock = DockStyle.Fill;
+        _contentViewport.AutoScroll = true;
+        _contentViewport.Controls.Add(_contentLayout);
+        _contentLayout.AutoSize = true;
+        _contentLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _contentLayout.Dock = DockStyle.Fill;
+        _contentLayout.ColumnCount = 1;
+        _contentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _contentLayout.RowCount = 2;
+        _contentLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _contentLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentLayout.Controls.Add(_gridsLayout, 0, 0);
+        _contentLayout.Controls.Add(_editorPanel, 0, 1);
+        _gridsLayout.AutoSize = true;
+        _gridsLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _gridsLayout.Dock = DockStyle.Fill;
+        _gridsLayout.ColumnCount = 2;
+        _gridsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _gridsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _gridsLayout.RowCount = 1;
+        _gridsLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _gridsLayout.Controls.Add(_grid, 0, 0);
+        _gridsLayout.Controls.Add(_rawGrid, 1, 0);
+        _editorPanel.AutoSize = true;
+        _editorPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _editorPanel.ColumnCount = 1;
+        _editorPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _editorPanel.RowCount = 2;
+        _editorPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _editorPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _editorPanel.Controls.Add(_editButtons, 0, 0);
+        _editorPanel.Controls.Add(_rangeList, 0, 1);
+        _editorPanel.Dock = DockStyle.Fill;
+        _editorPanel.Padding = new Padding(12);
         _editorPanel.Location = new Point(0, 508);
         _editorPanel.Name = "_editorPanel";
         _editorPanel.Size = new Size(1200, 170);
@@ -182,18 +217,31 @@ partial class RawLogViewerDialog
         //
         // _editButtons
         //
-        _editButtons.Controls.Add(_startLabel);
-        _editButtons.Controls.Add(_startPicker);
-        _editButtons.Controls.Add(_endLabel);
-        _editButtons.Controls.Add(_endPicker);
-        _editButtons.Controls.Add(_selectRangeButton);
-        _editButtons.Controls.Add(_addRangeButton);
-        _editButtons.Controls.Add(_removeRangeButton);
-        _editButtons.Dock = DockStyle.Top;
+        _editButtons.AutoSize = true;
+        _editButtons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _editButtons.ColumnCount = 2;
+        _editButtons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _editButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _editButtons.RowCount = 3;
+        _editButtons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _editButtons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _editButtons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _editButtons.Controls.Add(_startLabel, 0, 0);
+        _editButtons.Controls.Add(_startPicker, 1, 0);
+        _editButtons.Controls.Add(_endLabel, 0, 1);
+        _editButtons.Controls.Add(_endPicker, 1, 1);
+        _editButtons.Controls.Add(_rangeActions, 0, 2);
+        _editButtons.SetColumnSpan(_rangeActions, 2);
+        _rangeActions.AutoSize = true;
+        _rangeActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _rangeActions.Dock = DockStyle.Fill;
+        _rangeActions.Controls.Add(_selectRangeButton);
+        _rangeActions.Controls.Add(_addRangeButton);
+        _rangeActions.Controls.Add(_removeRangeButton);
+        _editButtons.Dock = DockStyle.Fill;
         _editButtons.Name = "_editButtons";
         _editButtons.Size = new Size(1200, 42);
         _editButtons.TabIndex = 0;
-        _editButtons.WrapContents = false;
         //
         // _startLabel
         //
@@ -273,9 +321,7 @@ partial class RawLogViewerDialog
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
         ClientSize = new Size(1200, 700);
-        Controls.Add(_grid);
-        Controls.Add(_rawGrid);
-        Controls.Add(_editorPanel);
+        Controls.Add(_contentViewport);
         Controls.Add(_statusStrip);
         Controls.Add(_toolStrip);
         MinimizeBox = false;
@@ -297,6 +343,10 @@ partial class RawLogViewerDialog
         PerformLayout();
     }
 
+    private Panel _contentViewport;
+    private TableLayoutPanel _contentLayout;
+    private TableLayoutPanel _gridsLayout;
+    private FlowLayoutPanel _rangeActions;
     private SymbolToolStrip _toolStrip;
     private SymbolToolStripButton _openFileButton;
     private SymbolToolStripButton _openFolderButton;
@@ -308,9 +358,9 @@ partial class RawLogViewerDialog
     private SymbolToolStripButton _closeButton;
     private DataGridView _grid;
     private DataGridView _rawGrid;
-    private Panel _editorPanel;
+    private TableLayoutPanel _editorPanel;
     private CheckedListBox _rangeList;
-    private FlowLayoutPanel _editButtons;
+    private TableLayoutPanel _editButtons;
     private Button _selectRangeButton;
     private Button _addRangeButton;
     private Button _removeRangeButton;

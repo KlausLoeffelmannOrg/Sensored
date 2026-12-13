@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Shared\DialogLayout.cs" Link="UiSupport\DialogLayout.cs" />
     <InternalsVisibleTo Include="FusionGauges.Tests" />
   </ItemGroup>
 

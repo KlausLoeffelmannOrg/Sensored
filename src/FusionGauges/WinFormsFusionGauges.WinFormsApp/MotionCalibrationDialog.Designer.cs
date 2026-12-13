@@ -17,6 +17,7 @@ partial class MotionCalibrationDialog
     private void InitializeComponent()
     {
         _layout = new TableLayoutPanel();
+        _contentViewport = new Panel();
         _heading = new Label();
         _instructions = new Label();
         _progress = new Label();
@@ -30,20 +31,20 @@ partial class MotionCalibrationDialog
         _buttons.SuspendLayout();
         SuspendLayout();
         _layout.Dock = DockStyle.Fill;
+        _layout.AutoSize = true;
+        _layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _layout.Padding = new Padding(12);
         _layout.ColumnCount = 1;
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _layout.RowCount = 5;
+        _layout.RowCount = 4;
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _layout.Controls.Add(_heading, 0, 0);
         _layout.Controls.Add(_instructions, 0, 1);
         _layout.Controls.Add(_progress, 0, 2);
         _layout.Controls.Add(_results, 0, 3);
-        _layout.Controls.Add(_buttons, 0, 4);
         _heading.AutoSize = true;
         _heading.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _heading.Margin = new Padding(6);
@@ -64,7 +65,9 @@ partial class MotionCalibrationDialog
         _results.AccessibleName = "Measured landscape sensor axes";
         _results.Name = "_results";
         _buttons.AutoSize = true;
-        _buttons.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _buttons.Dock = DockStyle.Bottom;
+        _buttons.Padding = new Padding(12);
         _buttons.Controls.Add(_capture);
         _buttons.Controls.Add(_next);
         _buttons.Controls.Add(_restart);
@@ -98,7 +101,11 @@ partial class MotionCalibrationDialog
         MinimizeBox = false;
         Name = "MotionCalibrationDialog";
         Text = "Landscape motion calibration - while parked";
-        Controls.Add(_layout);
+        _contentViewport.AutoScroll = true;
+        _contentViewport.Dock = DockStyle.Fill;
+        _contentViewport.Controls.Add(_layout);
+        Controls.Add(_contentViewport);
+        Controls.Add(_buttons);
         _layout.ResumeLayout(false);
         _layout.PerformLayout();
         _buttons.ResumeLayout(false);
@@ -107,6 +114,7 @@ partial class MotionCalibrationDialog
     }
 
     private TableLayoutPanel _layout;
+    private Panel _contentViewport;
     private Label _heading;
     private Label _instructions;
     private Label _progress;

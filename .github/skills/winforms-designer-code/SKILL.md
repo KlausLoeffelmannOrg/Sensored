@@ -34,6 +34,17 @@ not unscaled runtime pixels. Reapply font-appropriate height on show/font change
 where needed, and check larger fonts and DPI. Runtime-created numeric editors need
 the same explicit sizing; do not rely on AutoSize or implicit default dimensions.
 
+Designer Size is only the starting geometry. In regular code, call preferred
+sizing and externally enforce MinimumSize for the formatted range endpoints,
+sign/decimals/separators/spin buttons and PreferredHeight. Include DomainUpDown's
+longest item. Never assign application minima to the internal text edit:
+UpDownBase inherits ContainerControl but must be a leaf during layout traversal.
+The shared runtime policy in `src\Shared\DialogLayout.cs` handles app dialogs.
+
+Modal shells keep AutoSize and AutoScroll false; only a dedicated content
+viewport scrolls. OK/Cancel/Retry belong outside it. See the layout skill's
+current measured shell example, not historical snapshots.
+
 **IMPORTANT:** Other skills (layout, rendering, data binding, MVVM) describe *what* to build. This skill defines *how* the Designer code-behind file must be structured. When those skills show control configuration, the actual property assignments belong in `InitializeComponent` following the rules below.
 
 | Context | Files/Location | Language Level | Purpose |

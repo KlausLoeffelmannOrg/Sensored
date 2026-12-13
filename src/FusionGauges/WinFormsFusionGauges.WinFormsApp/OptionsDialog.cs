@@ -18,6 +18,7 @@ internal sealed partial class OptionsDialog : Form
         _tabs.AddTab("Sources / GPS", _sources);
         _tabs.AddTab("Recording", _recording);
         _tabs.AddTab("ZIP / OneDrive", _mirror);
+        Sensored.UiSupport.DialogLayout.Attach(this, _tabs, _buttons);
     }
 
     internal FusionGaugesOptions Options => _options;

@@ -60,6 +60,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Shared\DialogLayout.cs" Link="UiSupport\DialogLayout.cs" />
     <InternalsVisibleTo Include="FusionGauges.Tests" />
     <Using Include="WarpToolkit.Sensors" />
     <Using Include="WarpToolkit.Sensors.Presentation" />

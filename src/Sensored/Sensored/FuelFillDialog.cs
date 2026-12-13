@@ -7,6 +7,7 @@ namespace Sensored;
 /// </summary>
 internal sealed partial class FuelFillDialog : Form
 {
+    private readonly UiSupport.DialogLayout _dialogLayout;
     private readonly FuelFillEvent? _fill;
     private D2DFuelUnit _unit = D2DFuelUnit.Liters;
 
@@ -16,7 +17,7 @@ internal sealed partial class FuelFillDialog : Form
     public FuelFillDialog()
     {
         InitializeComponent();
-        UpDownHeightWorkaround.Attach(this);
+        _dialogLayout = UiSupport.DialogLayout.Attach(this, _layout, _footerPanel, sizeToContent: true);
     }
 
     /// <summary>
@@ -37,8 +38,9 @@ internal sealed partial class FuelFillDialog : Form
         _unit = preferredUnit == D2DFuelUnit.UsGallons
             ? D2DFuelUnit.UsGallons
             : D2DFuelUnit.Liters;
-        _messageLabel.Text = "Report the filled amount and check the starting level, peak and date. "
-            + "A partial fill is fine; do not assume 100%. The amount teaches Sensored your tank capacity.";
+        _messageLabel.Text = "Report the filled amount and check the\nstarting level, peak and date.\n"
+            + "A partial fill is fine; do not assume 100%.\n"
+            + "The amount teaches Sensored your tank capacity.";
         _beforeUpDown.Value = (decimal)Math.Clamp(fill.BeforePercent, 0d, 100d);
         _afterUpDown.Value = (decimal)Math.Clamp(fill.AfterPercent, 0d, 100d);
         _startedAtPicker.Value = (fill.StartedAt ?? fill.DetectedAt).LocalDateTime;
@@ -128,7 +130,8 @@ internal sealed partial class FuelFillDialog : Form
         _afterUpDown.Enabled = !WaitForPeak;
         if (WaitForPeak)
         {
-            _capacityLabel.Text = "The amount and starting level will be saved now. Capacity will be learned when the fuel gauge settles.";
+            _capacityLabel.Text = "The amount and starting level will be saved now.\n"
+                + "Capacity will be learned when the fuel gauge settles.";
             _okButton.Enabled = double.IsFinite(FilledLiters);
 
             return;

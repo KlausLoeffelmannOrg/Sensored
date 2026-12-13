@@ -37,6 +37,7 @@ partial class SourceOptionsView
         _interval.Size = new Size(160, 23);
         _layout.Dock = DockStyle.Top;
         _layout.AutoSize = true;
+        _layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _layout.ColumnCount = 2;
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -114,7 +115,7 @@ partial class SourceOptionsView
         _refreshPorts.MinimumSize = new Size(180, 44);
         _refreshPorts.Margin = new Padding(8);
         _refreshPorts.Click += OnRefreshPorts;
-        _authorize.Text = "Authorize receiver commands for this app session only (parked)";
+        _authorize.Text = "Authorize receiver commands for this\napp session only (parked)";
         _authorize.AutoSize = true;
         _authorize.Margin = new Padding(8, 16, 8, 16);
         _hint.Text = "OBD adapter changes apply after restarting the app. Pair the selected adapter in Windows first; AD20 requires ELM-compatible firmware. Blank COM port selects automatic discovery. Passive leaves the receiver unchanged. Report interval is requested, not guaranteed. Configure only while parked.";

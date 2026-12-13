@@ -60,7 +60,7 @@ internal sealed partial class SensorReferenceFrameDialog : Form
         _rollUpDown.Value = ToEditorValue(frame.RollDegrees);
         _swapPitchAndRollCheckBox.Visible = allowAxisSwap;
         _swapPitchAndRollCheckBox.Checked = frame.SwapPitchAndRoll;
-        UpDownHeightWorkaround.Attach(this);
+        UiSupport.DialogLayout.Attach(this, _layout, _buttonLayout, sizeToContent: true);
         OnSampleTick(this, EventArgs.Empty);
     }
 

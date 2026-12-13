@@ -4,7 +4,11 @@
 internal sealed partial class CanDiagnosticResultsDialog : Form
 {
     /// <summary>Creates the Designer-compatible result list.</summary>
-    public CanDiagnosticResultsDialog() => InitializeComponent();
+    public CanDiagnosticResultsDialog()
+    {
+        InitializeComponent();
+        Sensored.UiSupport.DialogLayout.Attach(this, _layout, _close);
+    }
 
     /// <summary>Creates a list containing command replies, absent frames and decoded candidate values.</summary>
     internal CanDiagnosticResultsDialog(IEnumerable<CanDiagnosticResult> results) : this()
