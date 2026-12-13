@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using WarpToolkit.WinForms.DirectX.Gauges;
+﻿using WarpToolkit.WinForms.DirectX.Gauges;
 
 namespace Sensored;
 
@@ -17,6 +16,7 @@ internal sealed partial class FuelFillDialog : Form
     public FuelFillDialog()
     {
         InitializeComponent();
+        UpDownHeightWorkaround.Attach(this);
     }
 
     /// <summary>
@@ -24,7 +24,11 @@ internal sealed partial class FuelFillDialog : Form
     /// </summary>
     /// <param name="fill">The detected level change.</param>
     /// <param name="preferredUnit">The gauge unit; gallons stay gallons, everything else uses liters.</param>
-    internal FuelFillDialog(FuelFillEvent fill, D2DFuelUnit preferredUnit)
+    internal FuelFillDialog(
+        FuelFillEvent fill,
+        D2DFuelUnit preferredUnit,
+        bool waitForPeak = false,
+        double filledLiters = double.NaN)
         : this()
     {
         ArgumentNullException.ThrowIfNull(fill);
@@ -33,9 +37,20 @@ internal sealed partial class FuelFillDialog : Form
         _unit = preferredUnit == D2DFuelUnit.UsGallons
             ? D2DFuelUnit.UsGallons
             : D2DFuelUnit.Liters;
-        _messageLabel.Text = string.Create(
-            CultureInfo.CurrentCulture,
-            $"The fuel level rose from {fill.BeforePercent:0}% to {fill.AfterPercent:0}%. How much fuel did you fill? The amount teaches Sensored your tank capacity.");
+        _messageLabel.Text = "Report the filled amount and check the starting level, peak and date. "
+            + "A partial fill is fine; do not assume 100%. The amount teaches Sensored your tank capacity.";
+        _beforeUpDown.Value = (decimal)Math.Clamp(fill.BeforePercent, 0d, 100d);
+        _afterUpDown.Value = (decimal)Math.Clamp(fill.AfterPercent, 0d, 100d);
+        _startedAtPicker.Value = (fill.StartedAt ?? fill.DetectedAt).LocalDateTime;
+        _waitForPeakCheckBox.Checked = waitForPeak;
+        if (double.IsFinite(filledLiters) && filledLiters > 0d)
+        {
+            _amountUpDown.Value = Math.Clamp(
+                (decimal)FuelUnits.FromLiters(filledLiters, _unit),
+                _amountUpDown.Minimum,
+                _amountUpDown.Maximum);
+        }
+
         ApplyUnit();
     }
 
@@ -52,6 +67,32 @@ internal sealed partial class FuelFillDialog : Form
     /// </summary>
     internal D2DFuelUnit Unit
         => _unit;
+
+    /// <summary>
+    ///  Gets whether the amount should be saved now and capacity learning deferred until the gauge settles.
+    /// </summary>
+    internal bool WaitForPeak
+        => _waitForPeakCheckBox.Checked;
+
+    /// <summary>
+    ///  Gets the observed fill with the driver's corrected levels and local start time.
+    /// </summary>
+    internal FuelFillEvent GetFill()
+        => new(
+            _fill?.DetectedAt ?? DateTimeOffset.UtcNow,
+            (double)_beforeUpDown.Value,
+            (double)_afterUpDown.Value)
+        {
+            StartedAt = new DateTimeOffset(_startedAtPicker.Value)
+        };
+
+    /// <inheritdoc/>
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        Rectangle workingArea = Screen.FromControl(this).WorkingArea;
+        MaximumSize = workingArea.Size;
+    }
 
     private void OnUnitButtonClick(object? sender, EventArgs e)
     {
@@ -84,14 +125,34 @@ internal sealed partial class FuelFillDialog : Form
 
     private void UpdateCapacity()
     {
-        if (_fill is null)
+        _afterUpDown.Enabled = !WaitForPeak;
+        if (WaitForPeak)
         {
+            _capacityLabel.Text = "The amount and starting level will be saved now. Capacity will be learned when the fuel gauge settles.";
+            _okButton.Enabled = double.IsFinite(FilledLiters);
+
             return;
         }
 
-        string capacity = FuelTank.TryEstimateCapacity(FilledLiters, _fill, out double liters)
-            ? $"{FuelUnits.Format(FuelUnits.FromLiters(liters, _unit))} {FuelUnits.VolumeSymbol(_unit)}"
-            : "---";
-        _capacityLabel.Text = $"Implied tank capacity: {capacity}";
+        bool plausible = FuelTank.TryEstimateCapacity(FilledLiters, GetFill(), out double liters);
+        if (plausible)
+        {
+            string capacity = $"{FuelUnits.Format(FuelUnits.FromLiters(liters, _unit))} {FuelUnits.VolumeSymbol(_unit)}";
+            _capacityLabel.Text = $"Implied tank capacity: {capacity}";
+        }
+        else if (!double.IsFinite(FilledLiters))
+        {
+            _capacityLabel.Text = "Enter the amount of fuel filled.";
+        }
+        else if (_afterUpDown.Value <= _beforeUpDown.Value)
+        {
+            _capacityLabel.Text = "The peak level must be above the starting level.";
+        }
+        else
+        {
+            _capacityLabel.Text = $"The amount and level rise must imply a tank of {FuelTank.MinimumCapacityLiters}-{FuelTank.MaximumCapacityLiters} L.";
+        }
+
+        _okButton.Enabled = plausible;
     }
 }

@@ -16,7 +16,8 @@ Requires Windows 11 (build 22000+) and the .NET 11 SDK with Windows Forms suppor
 
 Both solutions group the apps and their tests under **App**. The development solution's
 **WARP** folders contain the complete library dependency graph, including
-`WarpToolkit.WinForms.DirectX.CommonControls`; they are empty in the NuGet solution.
+`WarpToolkit.WinForms.DirectX.CommonControls` and
+`WarpToolkit.WinForms.DirectX.CommonDialog.Specialized`; they are empty in the NuGet solution.
 Opening the development solution selects source mode automatically. Building an individual
 project defaults to source mode when the dedicated WARP clone exists; pass
 `-p:UsePackageDependency=true` to force published packages.

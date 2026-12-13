@@ -159,6 +159,8 @@ partial class EvaluationStatusDialog
         _throttlePercent.Name = "_throttlePercent";
         _throttlePercent.Value = new decimal(new int[] { 25, 0, 0, 0 });
         _throttlePercent.Width = 90;
+        _throttlePercent.Height = 23;
+        _throttlePercent.AutoSize = false;
         _throttlePercent.ValueChanged += OnThrottleChanged;
         // 
         // _priorityLabel

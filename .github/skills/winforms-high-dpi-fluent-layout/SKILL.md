@@ -21,6 +21,13 @@ Fluent layout strategies for scalable, DPI-aware WinForms form designs using Tab
 
 ### Scaling and DPI Awareness
 
+**.NET 11 NumericUpDown exception:** its current content-sizing regression requires
+`AutoSize = false` and explicit width and height (`Size` is sufficient) for every
+numeric editor, including runtime-created ones. Fit the longest formatted value
+and spin buttons at the existing design DPI, retain DPI scaling, and refresh
+font-appropriate height on show/font changes where needed. Validate larger fonts;
+an AutoSize table is not a substitute for sizing the editor itself.
+
 **DPI Settings:**
 
 - Use 96 DPI / 100% scaling as the design baseline for new Forms/UserControls

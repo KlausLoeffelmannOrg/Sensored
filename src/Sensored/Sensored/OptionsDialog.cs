@@ -406,8 +406,22 @@ internal sealed partial class OptionsDialog : Form
         Text = "Confirm that the vehicle is parked before starting receiver commands",
         AutoSize = true
     };
-    private readonly NumericUpDown _toolbarCommandTimeout = new() { Minimum = 1, Maximum = 300 };
-    private readonly NumericUpDown _toolbarIdleTimeout = new() { Minimum = 1, Maximum = 300 };
+    private readonly NumericUpDown _toolbarCommandTimeout = new()
+    {
+        Minimum = 1,
+        Maximum = 300,
+        AutoSize = false,
+        Height = 23,
+        Width = 96
+    };
+    private readonly NumericUpDown _toolbarIdleTimeout = new()
+    {
+        Minimum = 1,
+        Maximum = 300,
+        AutoSize = false,
+        Height = 23,
+        Width = 96
+    };
 
     private void BuildInteractionPage()
     {

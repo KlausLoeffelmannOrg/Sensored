@@ -17,36 +17,44 @@ public partial class MainForm
     private static readonly TimeSpan s_consumptionPresentInterval = TimeSpan.FromSeconds(2);
     private const double SlowMetricMaximumAgeSeconds = 15d;
     private const double FastMetricMaximumAgeSeconds = 3d;
-    private const double PersistBaselineStepPercent = 1d;
 
     private readonly ConsumptionTracker _consumption = new();
     private FuelFillDetector _fillDetector = new();
     private FuelTank _fuelTank = FuelTank.Unknown;
     private FuelFillEvent? _pendingFill;
+    private FuelFillEvent? _lastDetectedFill;
+    private FuelFillReport? _pendingReportedFill;
     private DateTimeOffset? _lastFuelLevelTimestamp;
     private DateTimeOffset _lastConsumptionSample;
     private long _lastConsumptionPresent;
     private int _presentedConsumptionVersion = -1;
     private bool _consumptionConnected;
     private bool _fillPromptOpen;
-    private double _persistedFuelBaseline = double.NaN;
+    private double _lastFuelLevelPercent = double.NaN;
+    private FuelFillDetectorState? _persistedDetectorState;
     private ConsumptionOptions? _appliedConsumptionOptions;
 
     private void SetupConsumption()
     {
         (double learned, double lastLevel) = DemoSettings.LoadFuelState(_userSettings);
-        _persistedFuelBaseline = lastLevel;
         _fuelTank = new FuelTank(learned, _options.Consumption.TankCapacityOverrideLiters);
-        _fillDetector = CreateFillDetector(_options.Consumption, lastLevel);
+        FuelFillDetectorState? state = _userSettings?.Get<FuelFillDetectorState?>(
+            DemoSettings.FuelFillDetectorStateKey, null);
+        _fillDetector = CreateFillDetector(_options.Consumption, lastLevel, state);
+        _persistedDetectorState = _fillDetector.CaptureState();
+        _lastDetectedFill = _userSettings?.Get<FuelFillEvent?>(DemoSettings.LastDetectedFillKey, null);
+        _pendingReportedFill = _userSettings?.Get<FuelFillReport?>(DemoSettings.PendingFuelFillReportKey, null);
         _appliedConsumptionOptions = _options.Consumption;
         _obdView.FuelUnitCycleRequested += OnFuelUnitCycleRequested;
     }
 
-    private static FuelFillDetector CreateFillDetector(ConsumptionOptions options, double baselinePercent)
+    private static FuelFillDetector CreateFillDetector(
+        ConsumptionOptions options, double baselinePercent, FuelFillDetectorState? state = null)
         => new(
             thresholdPercent: options.FillThresholdPercent,
             settleTime: TimeSpan.FromSeconds(options.FillSettleSeconds),
-            persistedBaselinePercent: baselinePercent);
+            persistedBaselinePercent: baselinePercent,
+            persistedState: state);
 
     /// <summary>
     ///  Applies changed consumption options without losing the fill baseline or the session.
@@ -58,7 +66,7 @@ public partial class MainForm
             && (applied.FillThresholdPercent != options.FillThresholdPercent
                 || applied.FillSettleSeconds != options.FillSettleSeconds))
         {
-            _fillDetector = CreateFillDetector(options, _fillDetector.BaselinePercent);
+            _fillDetector = CreateFillDetector(options, _fillDetector.BaselinePercent, _fillDetector.CaptureState());
         }
 
         _fuelTank = _fuelTank with { OverrideLiters = options.TankCapacityOverrideLiters };
@@ -84,7 +92,13 @@ public partial class MainForm
     }
 
     private void PersistFuelState()
-        => DemoSettings.SaveFuelState(_userSettings, _fuelTank.LearnedLiters, _fillDetector.BaselinePercent);
+    {
+        DemoSettings.SaveFuelState(_userSettings, _fuelTank.LearnedLiters, _fillDetector.BaselinePercent);
+        _persistedDetectorState = _fillDetector.CaptureState();
+        _userSettings?.Set(DemoSettings.FuelFillDetectorStateKey, _persistedDetectorState);
+        _userSettings?.Set(DemoSettings.LastDetectedFillKey, _lastDetectedFill);
+        _userSettings?.Set(DemoSettings.PendingFuelFillReportKey, _pendingReportedFill);
+    }
 
     /// <summary>
     ///  Feeds the live snapshot into fill detection and consumption tracking, then refreshes the tab.
@@ -133,18 +147,26 @@ public partial class MainForm
         }
 
         _lastFuelLevelTimestamp = time;
+        _lastFuelLevelPercent = percent;
         if (_fillDetector.Observe(time, percent) is { } fill)
         {
             _log.Information(string.Create(
                 CultureInfo.InvariantCulture,
-                $"{time:O}: tank fill detected, {fill.BeforePercent:0.0}% -> {fill.AfterPercent:0.0}%."));
+                $"{time:O}: tank fill detected, minimum at {fill.StartedAt:O}, {fill.BeforePercent:0.0}% -> peak {fill.AfterPercent:0.0}%."));
             _pendingFill = fill;
+            _lastDetectedFill = fill;
+            if (_pendingReportedFill is { } reported)
+            {
+                _pendingFill = null;
+                ApplyFillReport(fill, reported.FilledLiters);
+            }
+
+            PersistFuelState();
+            _userSettings?.Flush();
         }
 
-        if (!double.IsFinite(_persistedFuelBaseline)
-            || Math.Abs(_fillDetector.BaselinePercent - _persistedFuelBaseline) >= PersistBaselineStepPercent)
+        if (_fillDetector.CaptureState() != _persistedDetectorState)
         {
-            _persistedFuelBaseline = _fillDetector.BaselinePercent;
             PersistFuelState();
         }
     }
@@ -216,9 +238,15 @@ public partial class MainForm
                 ["Report", "Not now"],
                 answer =>
                 {
-                    if (answer == 0)
+                    if (answer == 0 && _lastDetectedFill == fill)
                     {
-                        BeginInvoke(() => ShowFuelFillDialog(fill));
+                        BeginInvoke(() =>
+                        {
+                            if (_lastDetectedFill == fill)
+                            {
+                                ShowFuelFillDialog(fill);
+                            }
+                        });
                     }
                 });
 
@@ -226,10 +254,17 @@ public partial class MainForm
         }
 
         _pendingFill = null;
-        BeginInvoke(() => ShowFuelFillDialog(fill));
+        BeginInvoke(() =>
+        {
+            if (_lastDetectedFill == fill)
+            {
+                ShowFuelFillDialog(fill);
+            }
+        });
     }
 
-    private void ShowFuelFillDialog(FuelFillEvent fill)
+    private void ShowFuelFillDialog(
+        FuelFillEvent fill, IWin32Window? owner = null, bool waitForPeak = false)
     {
         if (_shutdownStarted || _fillPromptOpen)
         {
@@ -239,13 +274,24 @@ public partial class MainForm
         _fillPromptOpen = true;
         try
         {
-            using FuelFillDialog dialog = new(fill, _options.Consumption.FuelUnit);
-            if (dialog.ShowDialog(this) != DialogResult.OK || !double.IsFinite(dialog.FilledLiters))
+            using FuelFillDialog dialog = new(
+                fill,
+                _options.Consumption.FuelUnit,
+                waitForPeak,
+                _pendingReportedFill?.FilledLiters ?? double.NaN);
+            if (dialog.ShowDialog(owner ?? this) != DialogResult.OK || !double.IsFinite(dialog.FilledLiters))
             {
                 return;
             }
 
-            ApplyFillReport(fill, dialog.FilledLiters);
+            if (dialog.WaitForPeak)
+            {
+                SavePendingFillReport(dialog.GetFill(), dialog.FilledLiters);
+            }
+            else
+            {
+                ApplyFillReport(dialog.GetFill(), dialog.FilledLiters);
+            }
         }
         finally
         {
@@ -269,13 +315,49 @@ public partial class MainForm
         }
 
         _fuelTank = learned;
+        _lastDetectedFill = null;
+        _pendingFill = null;
+        _fillDetector.AcceptFill(fill);
+        DateTimeOffset reportedAt = _pendingReportedFill?.ReportedAt ?? DateTimeOffset.UtcNow;
+        _pendingReportedFill = null;
+        FuelFillReport[] reports = _userSettings?.Get(
+            DemoSettings.FuelFillReportsKey, Array.Empty<FuelFillReport>()) ?? [];
+        _userSettings?.Set<FuelFillReport[]>(
+            DemoSettings.FuelFillReportsKey,
+            [.. reports, new FuelFillReport(fill, filledLiters, reportedAt)]);
         PersistFuelState();
         _userSettings?.Flush();
         _presentedConsumptionVersion = -1;
         _log.Information(string.Create(
             CultureInfo.InvariantCulture,
-            $"Tank fill reported: {filledLiters:0.0} L; learned capacity {_fuelTank.LearnedLiters:0.0} L."));
+            $"Tank fill reported: {filledLiters:0.0} L, minimum {fill.BeforePercent:0.0}% at {fill.StartedAt:O}, peak {fill.AfterPercent:0.0}%; learned capacity {_fuelTank.LearnedLiters:0.0} L."));
         PresentObd();
+    }
+
+    private void SavePendingFillReport(FuelFillEvent fill, double filledLiters)
+    {
+        _pendingReportedFill = new FuelFillReport(fill, filledLiters, DateTimeOffset.UtcNow);
+        _lastDetectedFill = null;
+        _pendingFill = null;
+        _fillDetector.BeginReportedFill(fill);
+        PersistFuelState();
+        _userSettings?.Flush();
+        _log.Information(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Fuel amount saved pending gauge settlement: {filledLiters:0.0} L, starting level {fill.BeforePercent:0.0}% at {fill.StartedAt:O}."));
+        NotifyStatusChange("Fuel amount saved. Waiting for the fuel gauge to settle before learning capacity.");
+    }
+
+    private void ShowManualFuelFillDialog(IWin32Window owner)
+    {
+        if (_obdReplayActive || _shutdownStarted)
+        {
+            return;
+        }
+
+        FuelFillEvent fill = _lastDetectedFill
+            ?? _fillDetector.SuggestFill(DateTimeOffset.UtcNow, _lastFuelLevelPercent);
+        ShowFuelFillDialog(fill, owner, waitForPeak: _lastDetectedFill is null);
     }
 
     private void OnFuelUnitCycleRequested()

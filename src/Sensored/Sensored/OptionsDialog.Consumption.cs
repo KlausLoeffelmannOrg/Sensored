@@ -26,6 +26,8 @@ internal sealed partial class OptionsDialog
         DecimalPlaces = 0,
         Anchor = AnchorStyles.Left,
         Margin = new Padding(3),
+        AutoSize = false,
+        Height = 23,
         Width = 96
     };
 
@@ -48,13 +50,15 @@ internal sealed partial class OptionsDialog
         DecimalPlaces = 0,
         Anchor = AnchorStyles.Left,
         Margin = new Padding(3),
+        AutoSize = false,
+        Height = 23,
         Width = 96
     };
 
     private readonly Label _fillSettleLabel = new()
     {
         Name = "_fillSettleLabel",
-        Text = "Fill settles after (seconds)",
+        Text = "Minimum fill settle time (seconds)",
         AutoSize = true,
         Anchor = AnchorStyles.Left,
         Margin = new Padding(3)
@@ -63,13 +67,15 @@ internal sealed partial class OptionsDialog
     private readonly NumericUpDown _fillSettleSeconds = new()
     {
         Name = "_fillSettleSeconds",
-        AccessibleName = "Seconds without further rise before a fill is complete",
+        AccessibleName = "Minimum seconds without further rise before a fill is complete",
         Minimum = 10,
         Maximum = 600,
         Increment = 10,
         DecimalPlaces = 0,
         Anchor = AnchorStyles.Left,
         Margin = new Padding(3),
+        AutoSize = false,
+        Height = 23,
         Width = 96
     };
 
@@ -93,6 +99,8 @@ internal sealed partial class OptionsDialog
         TextAlign = HorizontalAlignment.Right,
         Anchor = AnchorStyles.Left,
         Margin = new Padding(3),
+        AutoSize = false,
+        Height = 23,
         Width = 96
     };
 
@@ -112,8 +120,9 @@ internal sealed partial class OptionsDialog
         AutoSize = true,
         Anchor = AnchorStyles.Left | AnchorStyles.Right,
         Margin = new Padding(3),
-        Text = "When the fuel level rises by the threshold and then stops rising for the settle time, Sensored "
-            + "asks how much fuel you filled and learns the tank capacity from it. Double-click the fuel gauge to "
+        Text = "Sensored remembers the minimum and date before even a slow fuel-level rise, then records the peak "
+            + "when it settles. A full tank is not required. Report a fill below, including a previously detected "
+            + "fill, and correct the starting level, peak and date. Double-click the fuel gauge to "
             + "switch between %, US gallons and liters. Consumption uses the OBD2 fuel rate or air flow when "
             + "available, otherwise the fuel level; driving with the engine stopped counts as battery operation."
     };
@@ -123,6 +132,33 @@ internal sealed partial class OptionsDialog
         Name = "_consumptionSectionButton",
         CheckOnClick = true
     };
+
+    private readonly Button _reportFuelFillButton = new()
+    {
+        Name = "_reportFuelFillButton",
+        Text = "Report a fuel fill...",
+        AccessibleName = "Report a fuel fill and correct its starting level",
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        Anchor = AnchorStyles.Left,
+        Margin = new Padding(3),
+        UseVisualStyleBackColor = true
+    };
+
+    /// <summary>
+    ///  Raised when a driver wants to report a fill without waiting for automatic detection.
+    /// </summary>
+    internal event EventHandler? FuelFillReportRequested;
+
+    /// <summary>
+    ///  Gets or sets whether live fill reporting is available.
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool CanReportFuelFill
+    {
+        get => _reportFuelFillButton.Enabled;
+        set => _reportFuelFillButton.Enabled = value;
+    }
 
     private void BuildConsumptionPage()
     {
@@ -145,7 +181,7 @@ internal sealed partial class OptionsDialog
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        layout.RowCount = 6;
+        layout.RowCount = 7;
         for (int row = 0; row < layout.RowCount; row++)
         {
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -163,6 +199,9 @@ internal sealed partial class OptionsDialog
         layout.SetColumnSpan(_forgetLearnedCapacityCheckBox, 2);
         layout.Controls.Add(_consumptionExplanationLabel, 0, 5);
         layout.SetColumnSpan(_consumptionExplanationLabel, 2);
+        layout.Controls.Add(_reportFuelFillButton, 0, 6);
+        layout.SetColumnSpan(_reportFuelFillButton, 2);
+        _reportFuelFillButton.Click += (_, _) => FuelFillReportRequested?.Invoke(this, EventArgs.Empty);
         page.Controls.Add(layout);
         page.Resize += (_, _) => FitConsumptionCaptions(page);
         _tabControl.TabPages.Add(page);

@@ -45,6 +45,8 @@ internal sealed partial class OptionsDialog
         DecimalPlaces = 0,
         Anchor = AnchorStyles.Left,
         Margin = new Padding(3),
+        AutoSize = false,
+        Height = 23,
         Width = 96
     };
 
@@ -66,6 +68,8 @@ internal sealed partial class OptionsDialog
         DecimalPlaces = 0,
         Anchor = AnchorStyles.Left,
         Margin = new Padding(3),
+        AutoSize = false,
+        Height = 23,
         Width = 96
     };
 
