@@ -75,6 +75,7 @@ partial class CanDiagnosticResultsDialog
         _timeColumn.HeaderText = "Last received";
         _close.Text = "Close";
         _close.AutoSize = true;
+        _close.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _close.Anchor = AnchorStyles.Right;
         _close.Dock = DockStyle.Bottom;
         _close.Padding = new Padding(12);

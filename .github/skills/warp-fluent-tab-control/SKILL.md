@@ -111,6 +111,14 @@ desired bounds (see next section).
 
 ## Sizing the host: derive, but cap
 
+For modal options dialogs in this repository, use the measured shell policy in
+`src\Shared\DialogLayout.cs` after adding the pages. Do not apply main-window
+percentage sizing or use the Designer canvas as the sole content demand.
+Measure readable editor/working-area minima after font/DPI settle; the page's
+inner table owns its padding, its UserControl owns scrolling, and the host's
+fixed actions remain outside every page. See
+[modal measurement](../winforms-high-dpi-fluent-layout/SKILL.md#modal-dialog-patterns).
+
 When a form embeds a `FluentTabControl`, the form's "natural" size is
 driven by the largest UserControl it hosts as a tab. But you must **cap**
 that against display reality so a UserControl with a 4 000 × 3 000
@@ -234,10 +242,11 @@ client area is smaller than the laid-out content.
 
 Caveats:
 
-- Set `AutoScrollMinSize` to the Designer-set `Size`, otherwise
+- Set `AutoScrollMinSize` from the measured inner content minimum, otherwise
   `AutoScroll` only kicks in when child controls are positioned beyond
   the current bounds (Anchor/Dock-respecting layouts will not trigger it
-  on their own).
+  on their own). A Designer-set Size alone is not font-aware. Recompute demand
+  after font/DPI/content changes without accumulating earlier measured minima.
 - Avoid `Dock = Fill` on the *immediate* child if you want vertical
   scrolling; otherwise the child resizes to match the shrinking client
   area and there is nothing to scroll. Use a top-anchored, fixed-height
@@ -246,7 +255,8 @@ Caveats:
 ```csharp
 // In the UserControl ctor / OnLoad (regular code):
 AutoScroll = true;
-AutoScrollMinSize = new Size(720, 480); // matches the Designer-set Size
+// After measuring the inner content at the current font/DPI:
+AutoScrollMinSize = _content.MinimumSize;
 ```
 
 #### Option B — explicit inner scrolling panel

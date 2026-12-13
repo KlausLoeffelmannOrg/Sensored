@@ -1,10 +1,13 @@
-namespace Sensored;
+﻿namespace Sensored;
 
 /// <summary>
 ///  Presents a frozen quiz's evidence in a working-area-constrained modal window.
 /// </summary>
 internal sealed partial class RoadLearningEvidenceDialog : Form
 {
+    /// <summary>
+    ///  Initializes the dialog for the Designer.
+    /// </summary>
     public RoadLearningEvidenceDialog()
     {
         InitializeComponent();

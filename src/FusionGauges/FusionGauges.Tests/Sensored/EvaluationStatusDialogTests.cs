@@ -32,9 +32,13 @@ public sealed class EvaluationStatusDialogTests
                 };
                 dialog.Show();
                 dialog.ClientSize = new Size(900, 700);
+                Rectangle area = Screen.FromControl(dialog).WorkingArea;
+                dialog.Location = new Point(area.Left + 20, area.Top + 20);
+                Rectangle chosenBounds = dialog.Bounds;
                 dialog.LoadLedger(paths);
                 dialog.ApplyStatus(Sample(EvaluationState.Evaluating, error: null));
 
+                Assert.Equal(chosenBounds, dialog.Bounds);
                 AssertFits(dialog, scalePercent: 100);
                 Assert.Equal(400, dialog.ProgressValue);
                 Assert.Contains("2 s → 4 s", dialog.HoldText, StringComparison.Ordinal);

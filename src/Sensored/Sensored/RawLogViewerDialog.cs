@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using WarpToolkit.WinForms.Extensions.UI;
 using WarpToolkit.Sensors;
 using WarpToolkit.WinForms.Symbols;

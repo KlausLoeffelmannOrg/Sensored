@@ -39,6 +39,11 @@ public sealed class SensoredDialogLayoutTests
             AssertNumericEditorsFit(dialog);
             Assert.True(dialog.ClientRectangle.Contains(footer.Bounds));
 
+            Find<CheckBox>(dialog, "_waitForPeakCheckBox").Checked = true;
+            Application.DoEvents();
+            AssertContentFits(content);
+            Assert.True(viewport.AutoScrollMinSize.Width >= content.MinimumSize.Width);
+
             dialog.Size = new Size(
                 Math.Max(dialog.MinimumSize.Width, 540),
                 Math.Max(dialog.MinimumSize.Height, 300));
@@ -83,6 +88,10 @@ public sealed class SensoredDialogLayoutTests
                 Assert.True(dialog.ClientRectangle.Contains(
                     dialog.RectangleToClient(footer.RectangleToScreen(footer.ClientRectangle))), page.Text);
             }
+
+            dialog.Size = dialog.MinimumSize;
+            Application.DoEvents();
+            AssertContentFits(Find<TableLayoutPanel>(dialog, "_rootLayout"));
         });
 
     [Theory]
@@ -113,6 +122,13 @@ public sealed class SensoredDialogLayoutTests
                 Assert.True(dialog.ClientRectangle.Contains(footer.Bounds));
                 Assert.False(footer.Parent is ScrollableControl { AutoScroll: true });
             }
+
+            dialog.Size = dialog.MinimumSize;
+            Application.DoEvents();
+            Control actions = Field<Control>(dialog, "_buttons");
+            Assert.True(dialog.ClientRectangle.Contains(actions.Bounds));
+            Assert.All(actions.Controls.OfType<Button>(),
+                button => Assert.True(actions.ClientRectangle.Contains(button.Bounds)));
         });
 
     [Theory]

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Runtime.CompilerServices;
 
 namespace Sensored.UiSupport;
@@ -35,6 +35,11 @@ internal sealed class DialogLayout
                 table.Controls.OfType<Button>().OrderBy(table.GetRow).ThenBy(table.GetColumn).ToArray(),
                 table.ColumnCount)).ToArray();
         CaptureDemands(form);
+        foreach (Control caption in DescendantsAndSelf(form).Where(control => control is Label or ButtonBase or GroupBox))
+        {
+            caption.TextChanged += OnMetricsChanged;
+        }
+
         form.Load += OnInitialLayout;
         form.Shown += OnShown;
         form.FontChanged += OnMetricsChanged;
@@ -59,8 +64,8 @@ internal sealed class DialogLayout
 
     private void OnShown(object? sender, EventArgs e)
     {
-        _shown = true;
         Fit();
+        _shown = true;
     }
 
     private void OnDpiChanged(object? sender, DpiChangedEventArgs e)
@@ -110,6 +115,7 @@ internal sealed class DialogLayout
         try
         {
             _screenName = Screen.FromRectangle(area).DeviceName;
+            Size previousSize = _form.Size;
             Size chrome = _form.Size - _form.ClientSize;
             Prepare(_form);
             EqualizeActions();
@@ -118,6 +124,7 @@ internal sealed class DialogLayout
 
             Size content = _content.GetPreferredSize(Size.Empty);
             Size actions = _actions.GetPreferredSize(Size.Empty) + _actions.Margin.Size;
+            int fixedHeight = MeasureOtherFixedRows();
             bool separateActions = !_content.Contains(_actions);
             Size padding = _form.Padding.Size;
             for (Control? parent = _content.Parent; parent is not null && parent != _form; parent = parent.Parent)
@@ -134,28 +141,29 @@ internal sealed class DialogLayout
             Size desiredClient = new(
                 Math.Max(content.Width + _content.Margin.Horizontal, actions.Width) + padding.Width,
                 content.Height + _content.Margin.Vertical + padding.Height
-                    + (separateActions ? actions.Height : 0));
+                    + (separateActions ? actions.Height + fixedHeight : 0));
             Size desired = desiredClient + chrome;
-            if (_preserveSize?.Invoke() == true)
+            if (_preserveSize?.Invoke() == true || ((_shown || _form.Visible) && !_sizeToContent))
             {
-                desired = _form.Size;
+                desired = previousSize;
             }
             else if (!_sizeToContent)
             {
-                desired = new Size(Math.Max(desired.Width, _form.Width), Math.Max(desired.Height, _form.Height));
+                desired = new Size(Math.Max(desired.Width, previousSize.Width), Math.Max(desired.Height, previousSize.Height));
             }
 
             // Content may scroll in either direction; the command bar may not.
             Size minimum = new(
                 Math.Min(area.Width, actions.Width + actionPadding.Width + chrome.Width),
-                Math.Min(area.Height, actions.Height + actionPadding.Height + chrome.Height + _form.Font.Height * 3));
+                Math.Min(area.Height, actions.Height + fixedHeight + actionPadding.Height
+                    + chrome.Height + _form.Font.Height * 3));
             _form.MinimumSize = minimum;
             _form.MaximumSize = area.Size;
             _form.Size = new Size(
                 Math.Clamp(desired.Width, minimum.Width, area.Width),
                 Math.Clamp(desired.Height, minimum.Height, area.Height));
 
-            if (_form.StartPosition != FormStartPosition.Manual || !area.Contains(_form.Bounds))
+            if ((!_form.Visible && _form.StartPosition != FormStartPosition.Manual) || !area.Contains(_form.Bounds))
             {
                 Rectangle reference = _form.Owner?.Bounds ?? area;
                 _form.Location = new Point(
@@ -167,6 +175,41 @@ internal sealed class DialogLayout
         {
             _measuring = false;
         }
+    }
+
+    private int MeasureOtherFixedRows()
+    {
+        int height = 0;
+        for (Control current = _actions; current.Parent is { } parent; current = parent)
+        {
+            if (parent is TableLayoutPanel table)
+            {
+                int currentRow = table.GetRow(current);
+                int[] rows = table.GetRowHeights();
+                for (int row = 0; row < rows.Length; row++)
+                {
+                    if ((row < currentRow || row >= currentRow + table.GetRowSpan(current))
+                        && (row >= table.RowStyles.Count || table.RowStyles[row].SizeType != SizeType.Percent))
+                    {
+                        height += rows[row];
+                    }
+                }
+            }
+            else
+            {
+                height += parent.Controls.Cast<Control>()
+                    .Where(sibling => sibling != current && (sibling.Visible || !parent.Visible)
+                        && sibling.Dock is DockStyle.Top or DockStyle.Bottom)
+                    .Sum(sibling => sibling.GetPreferredSize(Size.Empty).Height);
+            }
+
+            if (parent == _form)
+            {
+                break;
+            }
+        }
+
+        return height;
     }
 
     private void EqualizeActions()
@@ -305,7 +348,10 @@ internal sealed class DialogLayout
                 break;
         }
 
-        control.MinimumSize = minimum;
+        if (control is not Form)
+        {
+            control.MinimumSize = minimum;
+        }
         if (control is not UpDownBase && (control is ContainerControl or Panel or GroupBox or TabControl))
         {
             foreach (Control child in control.Controls)

@@ -30,6 +30,7 @@ partial class AppearanceOptionsView
         _layout.Dock = DockStyle.Top;
         _layout.AutoSize = true;
         _layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _layout.Padding = new Padding(12);
         _layout.ColumnCount = 2;
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -85,7 +86,6 @@ partial class AppearanceOptionsView
         _hint.Margin = new Padding(8, 24, 8, 8);
         AutoScaleMode = AutoScaleMode.Inherit;
         AutoScroll = true;
-        _layout.Padding = new Padding(12);
         Size = new Size(680, 400);
         Controls.Add(_layout);
         _layout.ResumeLayout(false);
