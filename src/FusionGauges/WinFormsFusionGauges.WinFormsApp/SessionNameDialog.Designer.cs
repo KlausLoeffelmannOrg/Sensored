@@ -51,11 +51,13 @@ partial class SessionNameDialog
         _buttons.Controls.Add(_ok);
         _ok.Text = "Record";
         _ok.AutoSize = true;
+        _ok.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _ok.MinimumSize = new Size(140, 48);
         _ok.Margin = new Padding(8);
         _ok.Click += OnAccept;
         _cancel.Text = "Cancel";
         _cancel.AutoSize = true;
+        _cancel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _cancel.MinimumSize = new Size(140, 48);
         _cancel.Margin = new Padding(8);
         _cancel.DialogResult = DialogResult.Cancel;

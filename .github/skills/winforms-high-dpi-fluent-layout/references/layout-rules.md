@@ -18,6 +18,11 @@ top-docked child's already-shrunk width back into the Form.
 
 `Padding` on a `TableLayoutPanel` does not create cell gaps. Child `Margin` does (at least 3). Nested tables that are not the footer schema still use `AutoSize` and `GrowAndShrink`, or preferred size never reaches the root.
 
+Put scrolling-content insets on the inner content table, not the scrolling
+host. Track AutoScrollMinSize explicitly for docked working views: WinForms may
+ignore Dock=Fill children when deriving its scrolling extent. Recompute that
+extent from content demand, not the already-expanded viewport dimensions.
+
 ## GroupBox
 
 In a table cell the GroupBox is `Dock = Fill`, `AutoSize`, `GrowAndShrink`, and has one child: an inner `TableLayoutPanel` with those same settings, also `Dock = Fill`. Controls live in that inner table, not in the GroupBox.
@@ -35,7 +40,7 @@ Canonical horizontal footer. Both panels are `AutoSize` and `GrowAndShrink`:
   Padding for a right/bottom inset. Its own measured width contributes to the
   dialog's minimum, even when every input is empty.
 
-Captions longer than 30 characters get a strategic `\n` in the designer `Text`. Do not rely on wrapping. The old threshold of about 20 characters is retired.
+Long captions get a strategic `\n` in the designer `Text`. Do not rely on wrapping.
 
 Vertical top-aligned buttons keep the nesting. Transpose the inner panel to one Percent column and N AutoSize rows. Put that stack in the outer AutoSize cell at the top. The outer Percent row or column takes spare space below or beside the stack. Move the spacer's 5px margin to the outer edge.
 
@@ -87,6 +92,8 @@ owner's WorkingArea. Keep Form.AutoScroll and Form.AutoSize false. Only the
 content viewport scrolls; the footer is **always visible**, not merely reachable
 by scrolling. Keep content minima inside the viewport so they cannot force a
 Form larger than the screen. Re-evaluate after font/DPI/monitor/content changes.
+The minimum shell height must include all pinned toolbar/status/footer rows,
+not only the buttons, plus a usable slice of the scrolling viewport.
 Preserve valid restored resizable bounds. Do not apply main-window ratios to
 small modals. Measurement runs in regular code, not InitializeComponent.
 

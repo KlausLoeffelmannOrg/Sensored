@@ -111,6 +111,7 @@ For nested content, set both `AutoSize = true` and `AutoSizeMode = AutoSizeMode.
 **Padding:**
 
 - TableLayoutPanel `Padding` reserves the outer content inset, not per-cell gaps
+- Put scrolling-content insets on the inner table, not the scrolling host; host padding can leave edge controls outside its reachable display rectangle
 - Use child `Margin` for cell spacing and button `Padding` for caption breathing room
 
 ## Example: Basic Form Layout (Designer-Compatible)
@@ -711,7 +712,7 @@ partial class InputDialog
         _root.Controls.Add(_buttonPanel, 0, 1);
         _viewport.Dock = DockStyle.Fill;
         _viewport.AutoScroll = true;
-        _viewport.Padding = new Padding(12);
+        _layoutPanel.Padding = new Padding(12);
         _viewport.Controls.Add(_layoutPanel);
 
         // _lblPrompt
@@ -858,7 +859,7 @@ Ensure buttons in a logical group (OK/Cancel or Yes/No/Cancel) have:
 
 Put the dialog buttons in their **own nested `TableLayoutPanel`**, docked to fill an **AutoSize** row of the parent. On the button panel set `AutoSize = true`, `AutoSizeMode = AutoSizeMode.GrowAndShrink`, one `AutoSize` row, and **N `Percent` columns each at `100F / N`** (for two buttons, two `50F` columns; for three, use `33.33333F` each). Each button uses `AutoSize = true`, `AutoSizeMode = AutoSizeMode.GrowAndShrink`, `Margin = new Padding(4)`, and `Dock = DockStyle.Fill` to fill its own cell; the modal example above shows the two-button configuration in `InitializeComponent`. Never put the buttons in a percent-height spring row. A `FlowLayoutPanel` lays out buttons by preferred width and does **not** guarantee equal widths, even if you set equal `MinimumSize`; reserve it for groups where unequal widths are acceptable.
 
-For captions over 20 characters, choose a readable breakpoint and explicitly insert `"\n"` in the button's Designer `Text` assignment (for example, `_btnApply.Text = "Apply selected\nsettings";`). Do not rely on automatic wrapping. Keep all instantiation, row/column styles, margins, docking, and literal text assignments declarative in `InitializeComponent`.
+For long captions, choose a readable breakpoint and explicitly insert `"\n"` in the button's Designer `Text` assignment (for example, `_btnApply.Text = "Apply selected\nsettings";`). Do not rely on automatic wrapping. Keep all instantiation, row/column styles, margins, docking, and literal text assignments declarative in `InitializeComponent`.
 
 Equal percentage columns can differ by one or two pixels through rounding.
 Measure natural button demands and set a shared minimum before layout if needed.
@@ -961,7 +962,7 @@ Verify keyboard-only navigation works: Tab, Shift+Tab, Enter, Escape.
 ✅ Initialize fullscreen state before first call
 ✅ Use GroupBoxes for visual grouping
 ✅ Implement proper accessibility features
-✅ Keep all layout configuration in `InitializeComponent`
+✅ Keep static composition in `InitializeComponent`; measure runtime font/DPI demand in regular code
 ✅ Declare controls as backing fields, not local variables
 
 ### DON'T
@@ -1014,7 +1015,7 @@ Effective WinForms High-DPI fluent layout requires:
 - AutoSize/GrowAndShrink content containers, AutoSize rows and unoccupied percent springs where appropriate
 - Correct Anchor versus intentional Dock on controls
 - DPI awareness and testing
-- All layout code inside `InitializeComponent` (Designer-compatible)
+- Static composition inside `InitializeComponent`, runtime measurement in regular code
 - Accessibility consideration
 
 Follow these patterns for layouts that scale properly across DPI settings, support accessibility, and remain Designer-compatible.

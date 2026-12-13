@@ -61,7 +61,7 @@ partial class InputDialog
         _root.Controls.Add(_footer, 0, 1);
         _viewport.Dock = DockStyle.Fill;
         _viewport.AutoScroll = true;
-        _viewport.Padding = new Padding(12);
+        _content.Padding = new Padding(12);
         _viewport.Controls.Add(_content);
         _content.AutoSize = true;
         _content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -192,8 +192,11 @@ design baseline rather than adding to them:
   a minimum working area and still expand when extra room is available.
 - Measure nested content tables bottom-up, independently of the constrained
   viewport. Preserve the resulting minimum inside scrolling, not on the Form.
+- Put insets on the inner table and maintain AutoScrollMinSize for Dock=Fill
+  working views. Confirm edge controls actually scroll fully into view.
 - Measure the footer separately, include insets/margins and nonclient chrome
-  exactly once, then clamp outer bounds to the owner's WorkingArea.
+  exactly once, reserve other pinned rows, then clamp outer bounds to the owner's
+  WorkingArea.
 
 Repeat after font/DPI/content changes and monitor moves. Preserve valid restored
 resizable bounds rather than overriding user sizing. Test actual geometry and
