@@ -124,7 +124,7 @@ partial class SourceOptionsView
         _hint.Margin = new Padding(8, 16, 8, 8);
         AutoScaleMode = AutoScaleMode.Inherit;
         AutoScroll = true;
-        Padding = new Padding(12);
+        _layout.Padding = new Padding(12);
         Size = new Size(720, 500);
         Controls.Add(_layout);
         ((System.ComponentModel.ISupportInitialize)_interval).EndInit();
