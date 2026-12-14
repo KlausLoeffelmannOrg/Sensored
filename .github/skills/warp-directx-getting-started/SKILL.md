@@ -43,6 +43,15 @@ using WarpToolkit.WinForms.DirectX.D2D;      // ID2DGraphics, D2DGraphics, D2DRe
 Ready-made controls (`D2DLabel`, `D2DPictureBox`, document elements) also exist;
 start with `D2DPanel` / `D2DForm` and reach for those later.
 
+For transient in-app messages use `D2DNotificationPopup`
+(`WarpToolkit.WinForms.DirectX.Controls`): a non-activating, per-pixel-alpha
+toast that stays inside an anchor control. `ShowNotification(owner, anchor, message)`
+slides in, holds and fades; `ShowQuestion(owner, anchor, message, answers, onAnswer)`
+waits for an explicit answer (no timed default). Drive it from the owner's frame
+loop with `UpdateAnimation(elapsed)`, call `Reposition()` when the owner
+moves/resizes, route keys through `ProcessQuestionKey`, and `Dismiss()` it.
+Do not confuse it with `D2DPopup`, the drop-down host used by `D2DComboBox`.
+
 > Each host owns its own device-manager bundle. **Do not** share an
 > `IDWriteFactory` / device manager across hosts or threads.
 

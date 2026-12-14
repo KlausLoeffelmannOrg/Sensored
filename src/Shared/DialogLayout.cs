@@ -10,6 +10,8 @@ namespace Sensored.UiSupport;
 internal sealed class DialogLayout
 {
     private static readonly ConditionalWeakTable<Control, MinimumDemand> s_demands = new();
+    [ThreadStatic]
+    private static List<(Control Editor, Size Maximum)>? s_measuredEditors;
     private readonly Form _form;
     private readonly Control _content;
     private readonly Control _actions;
@@ -117,6 +119,7 @@ internal sealed class DialogLayout
             _screenName = Screen.FromRectangle(area).DeviceName;
             Size previousSize = _form.Size;
             Size chrome = _form.Size - _form.ClientSize;
+            s_measuredEditors = [];
             Prepare(_form);
             EqualizeActions();
             ReflowActions(area.Width - chrome.Width);
@@ -173,7 +176,36 @@ internal sealed class DialogLayout
         }
         finally
         {
+            RestoreEditorWidths();
             _measuring = false;
+        }
+    }
+
+    /// <summary>
+    ///  Lets measured editors stretch again. Their text never contributes to the dialog's or a
+    ///  viewport's minimum width, so long paths cannot cause horizontal scrolling.
+    /// </summary>
+    private static void RestoreEditorWidths()
+    {
+        if (s_measuredEditors is not { } editors)
+        {
+            return;
+        }
+
+        s_measuredEditors = null;
+        HashSet<Control> parents = [];
+        foreach ((Control editor, Size maximum) in editors)
+        {
+            editor.MaximumSize = maximum;
+            if (editor.Parent is { } parent)
+            {
+                parents.Add(parent);
+            }
+        }
+
+        foreach (Control parent in parents)
+        {
+            parent.PerformLayout();
         }
     }
 
@@ -351,6 +383,13 @@ internal sealed class DialogLayout
         if (control is not Form)
         {
             control.MinimumSize = minimum;
+        }
+
+        // A TextBox reports its whole text as preferred width; measure only its useful minimum.
+        if (control is TextBoxBase && s_measuredEditors is { } measured)
+        {
+            measured.Add((control, control.MaximumSize));
+            control.MaximumSize = new Size(minimum.Width, 0);
         }
         if (control is not UpDownBase && (control is ContainerControl or Panel or GroupBox or TabControl))
         {

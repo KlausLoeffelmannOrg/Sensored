@@ -118,6 +118,12 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <metadata name="_sectionToolStrip.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
+    <value>717, 17</value>
+  </metadata>
+  <data name="_bluetoothHint.Text" xml:space="preserve">
+    <value>Scan paired and unpaired devices, then choose each role. No pairing is requested. Automatic uses paired compatible devices. The OBD protocol and WT901 sensor endpoints are still verified. Some devices may require Windows pairing or access consent.</value>
+  </data>
+  <metadata name="_bluetoothStatusStrip.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
     <value>17, 17</value>
   </metadata>
   <data name="_accelerationDampingHintLabel.Text" xml:space="preserve">
@@ -126,4 +132,7 @@
   <data name="_sensorNoteLabel.Text" xml:space="preserve">
     <value>Display references never alter the fusion measured mount. Raw gravity is apparent tilt affected by vehicle acceleration. Bluetooth yaw is device-fused and is not a certified independent compass. The Bluetooth toolbar command stays disabled until a fresh paired reading is available.</value>
   </data>
+  <metadata name="_bluetoothScanTimer.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
+    <value>369, 17</value>
+  </metadata>
 </root>

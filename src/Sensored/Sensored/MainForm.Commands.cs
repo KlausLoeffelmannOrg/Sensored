@@ -1233,6 +1233,11 @@ public partial class MainForm
         dialog.EvaluationStatusRequested += (_, _) => ShowEvaluationStatus();
         dialog.CanReportFuelFill = !_obdReplayActive;
         dialog.FuelFillReportRequested += (_, _) => ShowManualFuelFillDialog(dialog);
+        dialog.CarProfilesRequested += (_, _) =>
+        {
+            ShowVehicleProfiles(dialog);
+            dialog.RefreshVehicleCapacity(_fuelTank.OverrideLiters);
+        };
 
         DialogResult result = dialog.ShowDialog(this);
         _bluetoothDiscoveryStatus = null;

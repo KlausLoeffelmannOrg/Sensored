@@ -150,6 +150,17 @@ internal sealed partial class OptionsDialog
     /// </summary>
     internal event EventHandler? FuelFillReportRequested;
 
+    internal event EventHandler? CarProfilesRequested;
+
+    private void OnCarProfilesClick(object? sender, EventArgs e)
+        => CarProfilesRequested?.Invoke(this, EventArgs.Empty);
+
+    internal void RefreshVehicleCapacity(double liters)
+    {
+        _tankCapacityLiters.Value = (decimal)Math.Clamp(liters, 0d, FuelTank.MaximumCapacityLiters);
+        _forgetLearnedCapacityCheckBox.Checked = false;
+    }
+
     /// <summary>
     ///  Gets or sets whether live fill reporting is available.
     /// </summary>
@@ -157,7 +168,11 @@ internal sealed partial class OptionsDialog
     internal bool CanReportFuelFill
     {
         get => _reportFuelFillButton.Enabled;
-        set => _reportFuelFillButton.Enabled = value;
+        set
+        {
+            _reportFuelFillButton.Enabled = value;
+            _carProfilesButton.Enabled = value;
+        }
     }
 
     private void BuildConsumptionPage()
@@ -181,7 +196,7 @@ internal sealed partial class OptionsDialog
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        layout.RowCount = 7;
+        layout.RowCount = 8;
         for (int row = 0; row < layout.RowCount; row++)
         {
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -201,6 +216,8 @@ internal sealed partial class OptionsDialog
         layout.SetColumnSpan(_consumptionExplanationLabel, 2);
         layout.Controls.Add(_reportFuelFillButton, 0, 6);
         layout.SetColumnSpan(_reportFuelFillButton, 2);
+        layout.Controls.Add(_carProfilesButton, 0, 7);
+        layout.SetColumnSpan(_carProfilesButton, 2);
         _reportFuelFillButton.Click += (_, _) => FuelFillReportRequested?.Invoke(this, EventArgs.Empty);
         page.Controls.Add(layout);
         page.Resize += (_, _) => FitConsumptionCaptions(page);

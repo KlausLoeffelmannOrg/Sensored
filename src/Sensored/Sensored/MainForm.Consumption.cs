@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics;
 using System.Globalization;
+using WarpToolkit.WinForms.DirectX.Controls;
 using WarpToolkit.WinForms.DirectX.Gauges;
 using WarpToolkit.Windows.Bluetooth;
 
@@ -36,6 +37,7 @@ public partial class MainForm
 
     private void SetupConsumption()
     {
+        SetupVehicleProfiles();
         (double learned, double lastLevel) = DemoSettings.LoadFuelState(_userSettings);
         _fuelTank = new FuelTank(learned, _options.Consumption.TankCapacityOverrideLiters);
         FuelFillDetectorState? state = _userSettings?.Get<FuelFillDetectorState?>(
@@ -69,16 +71,23 @@ public partial class MainForm
             _fillDetector = CreateFillDetector(options, _fillDetector.BaselinePercent, _fillDetector.CaptureState());
         }
 
+        bool capacityChanged = _fuelTank.OverrideLiters != options.TankCapacityOverrideLiters
+            || options.ForgetLearnedCapacity;
         _fuelTank = _fuelTank with { OverrideLiters = options.TankCapacityOverrideLiters };
         if (options.ForgetLearnedCapacity)
         {
             options = options with { ForgetLearnedCapacity = false };
             _options = _options with { Consumption = options };
             _fuelTank = _fuelTank with { LearnedLiters = double.NaN };
-            PersistFuelState();
+        }
+
+        if (capacityChanged && !_obdReplayActive && !_fuelPersistenceSuspended)
+        {
+            _vehicleFuelState = _vehicleFuelState with { CapacityUpdatedAt = DateTimeOffset.UtcNow };
         }
 
         _appliedConsumptionOptions = options;
+        PersistFuelState(immediate: true);
         _presentedConsumptionVersion = -1;
     }
 
@@ -87,12 +96,26 @@ public partial class MainForm
     /// </summary>
     private void ResetConsumptionSession()
     {
+        PersistFuelState(immediate: true);
+        _persistedSession = null;
         _consumption.Reset();
         _presentedConsumptionVersion = -1;
     }
 
-    private void PersistFuelState()
+    private void PersistFuelState(bool immediate = false)
     {
+        if (_vehicleProfile is not null)
+        {
+            _persistedDetectorState = _fillDetector.CaptureState();
+            CheckpointSharedFuelState(force: immediate);
+            return;
+        }
+
+        if (_legacyFuelStateFrozen)
+        {
+            return;
+        }
+
         DemoSettings.SaveFuelState(_userSettings, _fuelTank.LearnedLiters, _fillDetector.BaselinePercent);
         _persistedDetectorState = _fillDetector.CaptureState();
         _userSettings?.Set(DemoSettings.FuelFillDetectorStateKey, _persistedDetectorState);
@@ -110,13 +133,18 @@ public partial class MainForm
             return;
         }
 
+        if (!ResolveVehicleProfile(snapshot) || _vehicleProfileDialogOpen)
+        {
+            return;
+        }
+
         if (!snapshot.Connected)
         {
             if (_consumptionConnected)
             {
                 _fillDetector.ObserveDisconnected();
                 _consumptionConnected = false;
-                PersistFuelState();
+                PersistFuelState(immediate: true);
             }
         }
         else
@@ -135,6 +163,7 @@ public partial class MainForm
             OfferFillReport();
         }
 
+        CheckpointSharedFuelState();
         PresentConsumption(snapshot, now);
     }
 
@@ -161,7 +190,7 @@ public partial class MainForm
                 ApplyFillReport(fill, reported.FilledLiters);
             }
 
-            PersistFuelState();
+            PersistFuelState(immediate: true);
             _userSettings?.Flush();
         }
 
@@ -224,7 +253,7 @@ public partial class MainForm
             $"Tank filled ({fill.BeforePercent:0}% → {fill.AfterPercent:0}%). Report the amount?");
         if (Visible && _routeMap.Visible)
         {
-            _statusNotification ??= new D2DPopup();
+            _statusNotification ??= new D2DNotificationPopup();
             if (_statusNotification.IsQuestion)
             {
                 return;
@@ -272,6 +301,8 @@ public partial class MainForm
         }
 
         _fillPromptOpen = true;
+        Guid? profileId = _vehicleProfile?.Id;
+        long generation = Interlocked.Read(ref _obdGeneration);
         try
         {
             using FuelFillDialog dialog = new(
@@ -281,6 +312,12 @@ public partial class MainForm
                 _pendingReportedFill?.FilledLiters ?? double.NaN);
             if (dialog.ShowDialog(owner ?? this) != DialogResult.OK || !double.IsFinite(dialog.FilledLiters))
             {
+                return;
+            }
+
+            if (profileId != _vehicleProfile?.Id || generation != Interlocked.Read(ref _obdGeneration))
+            {
+                NotifyStatusChange("The car connection changed. The fill was not saved; select the correct car and report it again.");
                 return;
             }
 
@@ -315,17 +352,25 @@ public partial class MainForm
         }
 
         _fuelTank = learned;
+        _vehicleFuelState = _vehicleFuelState with { CapacityUpdatedAt = DateTimeOffset.UtcNow };
         _lastDetectedFill = null;
         _pendingFill = null;
         _fillDetector.AcceptFill(fill);
         DateTimeOffset reportedAt = _pendingReportedFill?.ReportedAt ?? DateTimeOffset.UtcNow;
         _pendingReportedFill = null;
-        FuelFillReport[] reports = _userSettings?.Get(
-            DemoSettings.FuelFillReportsKey, Array.Empty<FuelFillReport>()) ?? [];
-        _userSettings?.Set<FuelFillReport[]>(
-            DemoSettings.FuelFillReportsKey,
-            [.. reports, new FuelFillReport(fill, filledLiters, reportedAt)]);
-        PersistFuelState();
+        FuelFillReport report = new(fill, filledLiters, reportedAt);
+        if (_vehicleProfile is not null)
+        {
+            _vehicleFuelState = _vehicleFuelState with { Reports = [.. _vehicleFuelState.Reports, report] };
+        }
+        else
+        {
+            FuelFillReport[] reports = _userSettings?.Get(
+                DemoSettings.FuelFillReportsKey, Array.Empty<FuelFillReport>()) ?? [];
+            _userSettings?.Set<FuelFillReport[]>(DemoSettings.FuelFillReportsKey, [.. reports, report]);
+        }
+
+        PersistFuelState(immediate: true);
         _userSettings?.Flush();
         _presentedConsumptionVersion = -1;
         _log.Information(string.Create(
@@ -340,7 +385,7 @@ public partial class MainForm
         _lastDetectedFill = null;
         _pendingFill = null;
         _fillDetector.BeginReportedFill(fill);
-        PersistFuelState();
+        PersistFuelState(immediate: true);
         _userSettings?.Flush();
         _log.Information(string.Create(
             CultureInfo.InvariantCulture,
@@ -353,6 +398,15 @@ public partial class MainForm
         if (_obdReplayActive || _shutdownStarted)
         {
             return;
+        }
+
+        if (_vehicleProfile is null || (_obdSource?.Latest.Connected == true && !_activeProfileForConnection))
+        {
+            ShowVehicleProfiles(owner);
+            if (_vehicleProfile is null || (_obdSource?.Latest.Connected == true && !_activeProfileForConnection))
+            {
+                return;
+            }
         }
 
         FuelFillEvent fill = _lastDetectedFill
@@ -379,5 +433,5 @@ public partial class MainForm
     ///  Gets the fuel unit and capacity the instrument fuel readout uses.
     /// </summary>
     private (D2DFuelUnit Unit, double CapacityLiters) FuelDisplay
-        => (_options.Consumption.FuelUnit, _fuelTank.CapacityLiters);
+        => (_options.Consumption.FuelUnit, _vehicleProfile is null ? double.NaN : _fuelTank.CapacityLiters);
 }

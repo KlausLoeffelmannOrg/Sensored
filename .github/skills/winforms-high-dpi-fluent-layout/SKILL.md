@@ -968,6 +968,7 @@ Verify keyboard-only navigation works: Tab, Shift+Tab, Enter, Escape.
 ### DON'T
 
 ❌ Rely on docking/anchoring as a substitute for minimum content demand
+❌ Let a `TextBox` value size a column, page or dialog (AutoSize column, undocked AutoSize container, or `GetPreferredSize`-based measurement): its preferred width is its whole text
 ❌ Put real controls into an unoccupied percent spring row
 ❌ Use FlowLayoutPanel for strictly equal-size modal buttons
 ❌ Create one mega-grid for entire form
@@ -988,6 +989,13 @@ Verify keyboard-only navigation works: Tab, Shift+Tab, Enter, Escape.
 - Verify Anchor versus intentional Dock on value/fill controls
 - Ensure real content rows are AutoSize and any percent spring is empty
 - Check Margin values
+
+**Page or dialog far too wide, horizontal scrollbar after a long path/URL is loaded:**
+
+- `TextBox.GetPreferredSize` returns the width of its entire `Text`; whatever measures it grows with the value
+- Put text editors in a Percent column (`Anchor = Left|Right` or `Dock = Fill`), never in an AutoSize column or an undocked AutoSize container
+- If a layout helper copies preferred sizes into `MinimumSize`/`AutoScrollMinSize`, cap each `TextBoxBase` with `MaximumSize = new Size(MinimumSize.Width, 0)` only while measuring, then restore `MaximumSize` and `PerformLayout()` its parent (see `src\Shared\DialogLayout.cs`)
+- Regression-test with a long value assigned before `Show()`: no `HorizontalScroll.Visible`, no wider window, editors still stretch
 
 **Layout not responsive:**
 

@@ -1,9 +1,11 @@
+using WarpToolkit.WinForms.DirectX.Controls;
+
 namespace Sensored;
 
 /// <summary>Retains the last meaningful status change independently of the notification's visibility.</summary>
 public partial class MainForm
 {
-    private D2DPopup? _statusNotification;
+    private D2DNotificationPopup? _statusNotification;
     private string? _lastStatusNotification;
 
     private void NotifyStatusChange(string message)
@@ -25,7 +27,7 @@ public partial class MainForm
             return;
         }
 
-        _statusNotification ??= new D2DPopup();
+        _statusNotification ??= new D2DNotificationPopup();
         _statusNotification.ShowNotification(this, _routeMap.MapControl, message);
     }
 

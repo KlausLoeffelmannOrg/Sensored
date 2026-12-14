@@ -116,6 +116,7 @@ internal sealed partial class OptionsDialog
         bool choicesChanged = !_discoveredDevices.TryGetValue(key, out BluetoothDeviceInfo? previous)
             || previous.Name != device.Name || previous.IsPaired != device.IsPaired || previous.Id != device.Id;
         _discoveredDevices[key] = device;
+
         if (!_deviceRows.TryGetValue(key, out ListViewItem? row))
         {
             row = new ListViewItem();
@@ -129,6 +130,7 @@ internal sealed partial class OptionsDialog
         row.SubItems[2].Text = device.Kind == BluetoothDeviceKind.LowEnergy ? "BLE" : "Classic";
         row.SubItems[3].Text = device.IsPaired ? "Paired" : "Unpaired";
         row.SubItems[4].Text = device.Rssi?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "Unknown";
+        
         if (choicesChanged)
         {
             RefreshBluetoothChoices();
@@ -173,6 +175,7 @@ internal sealed partial class OptionsDialog
                         ? device.IsPaired ? "paired" : "unpaired"
                         : "saved; not seen this scan"), device))
         ];
+
         comboBox.DisplayMember = nameof(DeviceChoice.Caption);
         comboBox.DataSource = items;
         comboBox.SelectedItem = selected is null ? items[0]
@@ -230,6 +233,7 @@ internal sealed partial class OptionsDialog
         _closingBluetoothOptions = true;
         DialogResult result = DialogResult;
         Enabled = false;
+
         try
         {
             _bluetoothScanCancellation?.Cancel();

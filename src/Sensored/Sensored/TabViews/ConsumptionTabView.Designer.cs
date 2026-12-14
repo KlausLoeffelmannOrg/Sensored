@@ -24,8 +24,6 @@ partial class ConsumptionTabView
         _captionColumn = new DataGridViewTextBoxColumn();
         _valueColumn = new DataGridViewTextBoxColumn();
         _unitColumn = new DataGridViewTextBoxColumn();
-        _histogram = new ConsumptionHistogram();
-        components = new System.ComponentModel.Container();
         _layout.SuspendLayout();
         ((System.ComponentModel.ISupportInitialize)_summaryGrid).BeginInit();
         SuspendLayout();
@@ -36,7 +34,6 @@ partial class ConsumptionTabView
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62F));
         _layout.Controls.Add(_summaryGrid, 0, 0);
-        _layout.Controls.Add(_histogram, 1, 0);
         _layout.Dock = DockStyle.Fill;
         _layout.Location = new Point(0, 0);
         _layout.Margin = new Padding(4, 5, 4, 5);
@@ -58,6 +55,7 @@ partial class ConsumptionTabView
         _summaryGrid.BackgroundColor = SystemColors.Window;
         _summaryGrid.BorderStyle = BorderStyle.None;
         _summaryGrid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        _summaryGrid.ColumnHeadersHeight = 46;
         _summaryGrid.ColumnHeadersVisible = false;
         _summaryGrid.Columns.AddRange(new DataGridViewColumn[] { _captionColumn, _valueColumn, _unitColumn });
         _summaryGrid.Dock = DockStyle.Fill;
@@ -106,16 +104,6 @@ partial class ConsumptionTabView
         _unitColumn.Name = "_unitColumn";
         _unitColumn.ReadOnly = true;
         _unitColumn.SortMode = DataGridViewColumnSortMode.NotSortable;
-        // 
-        // _histogram
-        // 
-        _histogram.AccessibleName = "Consumption histogram";
-        _histogram.Dock = DockStyle.Fill;
-        _histogram.Location = new Point(374, 5);
-        _histogram.Margin = new Padding(4, 5, 4, 5);
-        _histogram.Name = "_histogram";
-        _histogram.Size = new Size(596, 640);
-        _histogram.TabIndex = 1;
         // 
         // ConsumptionTabView
         // 

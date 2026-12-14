@@ -22,6 +22,7 @@ public partial class ConsumptionTabView : UserControl
     public ConsumptionTabView()
     {
         InitializeComponent();
+
         string[] captions =
         [
             "Fuel in tank",
@@ -31,25 +32,52 @@ public partial class ConsumptionTabView : UserControl
             "Economy (session)",
             "Sportiness (avg throttle)",
             "Battery-only driving",
-            "Fuel data source"
+            "Fuel data source",
+            "Car profile",
+            "VIN",
+            "Shared fuel folder"
         ];
+
         foreach (string caption in captions)
         {
-            _summaryGrid.Rows.Add(caption, "---", string.Empty);
+            _summaryGrid.Rows.Add(
+                caption, 
+                "---", 
+                string.Empty);
         }
+    }
+
+    /// <summary>
+    ///  Shows the car receiving fuel data, or clears stale readings when no car is selected.
+    /// </summary>
+    internal void PresentProfile(VehicleProfile? profile, string? folder)
+    {
+        if (profile is null)
+        {
+            for (int row = 0; row <= SourceRow; row++)
+            {
+                SetRow(row, "---", string.Empty);
+            }
+        }
+
+        SetRow(8, profile is null ? "Choose a car in Options > Fuel" : $"{profile.Name} ({profile.Manufacturer} {profile.Model})", string.Empty);
+        SetRow(9, profile?.Vin ?? "Not available", string.Empty);
+        SetRow(10, folder ?? "Choose a OneDrive folder in Options > Fuel", string.Empty);
     }
 
     /// <summary>
     ///  Gets the displayed value of a summary row, for tests and accessibility checks.
     /// </summary>
     internal string SummaryValue(int row)
-        => (string)_summaryGrid.Rows[row].Cells[1].Value!;
+        => (string)_summaryGrid.Rows[row]
+            .Cells[1]
+            .Value!;
 
     /// <summary>
     ///  Gets the number of histogram blocks.
     /// </summary>
     internal int HistogramBlockCount
-        => _histogram.BlockCount;
+        => _histogram?.BlockCount ?? 0;
 
     /// <summary>
     ///  Presents the session totals and the block histogram.
@@ -73,36 +101,62 @@ public partial class ConsumptionTabView : UserControl
 
         bool imperial = unit == D2DFuelUnit.UsGallons;
         string volumeUnit = FuelUnits.VolumeSymbol(unit);
+
         if (unit == D2DFuelUnit.Percent)
         {
-            SetRow(FuelInTankRow, FuelUnits.Format(fuelLevelPercent), "%");
+            SetRow(
+                FuelInTankRow, 
+                FuelUnits.Format(fuelLevelPercent), 
+                "%");
         }
         else
         {
-            SetRow(FuelInTankRow, FuelUnits.Format(FuelUnits.FromLiters(tank.LitersAt(fuelLevelPercent), unit)), volumeUnit);
+            SetRow(
+                row: FuelInTankRow,
+                value: FuelUnits.Format(
+                    FuelUnits.FromLiters(
+                        tank.LitersAt(fuelLevelPercent), 
+                    unit)),
+                unit: volumeUnit);
         }
 
         SetRow(TankCapacityRow, FuelUnits.Format(FuelUnits.FromLiters(tank.CapacityLiters, unit)), volumeUnit);
-        double liters = session?.Liters ?? double.NaN;
+
+        double liters = session?.Liters 
+            ?? double.NaN;
+
         double kilometers = session?.Kilometers ?? double.NaN;
-        SetRow(FuelUsedRow, FuelUnits.Format(FuelUnits.FromLiters(liters, unit)), volumeUnit);
+
+        SetRow(
+            FuelUsedRow, 
+            FuelUnits.Format(FuelUnits.FromLiters(liters, unit)), 
+            volumeUnit);
+
         SetRow(
             DistanceRow,
-            FuelUnits.Format(imperial ? kilometers / FuelUnits.KilometersPerMile : kilometers),
-            imperial ? "mi" : "km");
+            FuelUnits.Format(imperial 
+                ? kilometers / FuelUnits.KilometersPerMile 
+                : kilometers),
+            imperial 
+                ? "mi" 
+                : "km");
+
         SetRow(EconomyRow, FuelUnits.Format(session?.Economy(unit) ?? double.NaN), FuelUnits.EconomySymbol(unit));
         SetRow(SportinessRow, FuelUnits.Format(session?.SportinessPercent ?? double.NaN), "%");
+
         SetRow(
             BatteryDriveRow,
             FuelUnits.Format(session?.PureBatteryTime.TotalMinutes ?? double.NaN),
             "min");
+
         SetRow(SourceRow, Describe(session?.Source ?? ConsumptionSource.None), string.Empty);
-        _histogram.SetBlocks(blocks, unit == D2DFuelUnit.Percent ? D2DFuelUnit.Liters : unit, blockMinutes);
+        _histogram?.SetBlocks(blocks, unit == D2DFuelUnit.Percent ? D2DFuelUnit.Liters : unit, blockMinutes);
     }
 
     private void SetRow(int row, string value, string unit)
     {
         DataGridViewCellCollection cells = _summaryGrid.Rows[row].Cells;
+
         if (!Equals(cells[1].Value, value))
         {
             cells[1].Value = value;

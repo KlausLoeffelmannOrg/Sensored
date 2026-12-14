@@ -463,6 +463,44 @@ public sealed class SensoredDialogLayoutTests
             }, dialog.Options.Evaluation);
         });
 
+    [Fact]
+    public void LongTextBoxValuesDoNotWidenOptionsPagesOrCauseHorizontalScrolling()
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using OptionsDialog dialog = new(DemoOptions.Default, bluetoothScanner: new EmptyBluetoothScanner());
+            string longPath = @"C:\" + string.Join('\\', Enumerable.Repeat("A very long OneDrive synchronized folder", 12));
+            Find<TextBox>(dialog, "_recordingFolderTextBox").Text = longPath;
+            Find<TextBox>(dialog, "_routePathTextBox").Text = longPath;
+            dialog.ShowInTaskbar = false;
+            dialog.Opacity = 0;
+            dialog.Show();
+            Application.DoEvents();
+            TabControl tabs = Find<TabControl>(dialog, "_tabControl");
+            Rectangle screen = Screen.FromControl(dialog).WorkingArea;
+            Assert.True(dialog.Width < screen.Width, $"Dialog width {dialog.Width} follows text width.");
+            foreach (string name in new[] { "_recordingFolderTextBox", "_routePathTextBox" })
+            {
+                TextBox editor = Find<TextBox>(dialog, name);
+                TabPage page = Assert.IsType<TabPage>(Ancestors(editor).OfType<TabPage>().First());
+                tabs.SelectedTab = page;
+                Application.DoEvents();
+                Assert.True(page.AutoScrollMinSize.Width <= page.ClientSize.Width,
+                    $"{page.Name} scroll width {page.AutoScrollMinSize.Width} exceeds {page.ClientSize.Width}.");
+                Assert.False(page.HorizontalScroll.Visible, page.Name);
+                Assert.True(editor.Width > editor.MinimumSize.Width, $"{name} no longer stretches.");
+                Assert.True(page.ClientRectangle.Contains(page.RectangleToClient(editor.RectangleToScreen(editor.ClientRectangle))),
+                    $"{name} exceeds its page.");
+            }
+        });
+
+    private static IEnumerable<Control> Ancestors(Control control)
+    {
+        for (Control? parent = control.Parent; parent is not null; parent = parent.Parent)
+        {
+            yield return parent;
+        }
+    }
+
     private static void AssertLearningPageFits(TabPage page)
     {
         Assert.True(page.AutoScroll);
