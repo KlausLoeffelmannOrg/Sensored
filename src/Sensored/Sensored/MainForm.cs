@@ -431,7 +431,7 @@ namespace Sensored
             SetShutdownStage("settings", "Saving window placement and settings.");
             _fullScreenController.ExitFullScreen();
             PersistWindowPlacement();
-            PersistFuelState();
+            PersistFuelState(immediate: true);
             _userSettings?.Flush();
             SetShutdownStage("ui", "Closing auxiliary windows and releasing UI resources.");
             _statusTimer.Stop();

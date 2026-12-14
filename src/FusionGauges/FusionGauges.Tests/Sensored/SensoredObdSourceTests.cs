@@ -12,6 +12,35 @@ namespace Sensored.Tests;
 public sealed class SensoredObdSourceTests
 {
     [Fact]
+    public async Task VehicleVinIsReadOnceAfterInitializationAndBeforeTelemetryDiscovery()
+    {
+        Devices devices = new() { ReturnVin = true };
+        await using ObdTelemetrySource source = new(devices, devices, devices,
+            vinDecoder: (identity, _) => Task.FromResult(identity with { Manufacturer = "Honda", Model = "Accord", ModelYear = 2003 }));
+        await WaitUntilAsync(() => source.Latest.Speed?.MetersPerSecond == 10d && source.Latest.Vehicle is not null);
+        Assert.Equal("1HGCM82633A004352", source.Latest.Vehicle!.Vin);
+        Assert.Equal("Honda", source.Latest.Vehicle.Manufacturer);
+        Assert.Equal("Accord", source.Latest.Vehicle.Model);
+        Transport transport = Assert.Single(devices.Transports);
+        string[] commands = transport.Commands.ToArray();
+        Assert.Single(commands, command => command == "0902");
+        Assert.True(Array.IndexOf(commands, "STDI") < Array.IndexOf(commands, "0902"));
+        Assert.True(Array.IndexOf(commands, "0902") < Array.IndexOf(commands, "0100"));
+        Assert.Equal(10d, source.Latest.Speed!.MetersPerSecond);
+    }
+
+    [Fact]
+    public async Task UnsupportedVinStillPublishesAnExplicitManualFallbackAndLiveTelemetry()
+    {
+        Devices devices = new();
+        await using ObdTelemetrySource source = new(devices, devices, devices);
+        await WaitUntilAsync(() => source.Latest.Speed?.MetersPerSecond == 10d && source.Latest.Vehicle is not null);
+        Assert.Null(source.Latest.Vehicle!.Vin);
+        Assert.Contains("choose", source.Latest.Vehicle.Status, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(source.Fault);
+    }
+
+    [Fact]
     public async Task SelectedAd20IsPassedToTheSharedConnection()
     {
         Devices devices = new() { DeviceName = "AD20-13303" };
@@ -199,6 +228,7 @@ public sealed class SensoredObdSourceTests
     private sealed class Devices : IBluetoothDeviceScanner, IBluetoothDeviceInspector, IBluetoothTransportFactory
     {
         internal bool DelayDiscovery { get; init; }
+        internal bool ReturnVin { get; init; }
         internal string DeviceName { get; init; } = "OBDLink CX";
         internal Task? DiscoveryGate { get; init; }
         internal TimeSpan SpeedReplyDelay { get; init; }
@@ -240,7 +270,7 @@ public sealed class SensoredObdSourceTests
 
         public IBluetoothTransport Create(BluetoothDeviceProfile profile)
         {
-            Transport transport = new() { SpeedReplyDelay = SpeedReplyDelay };
+            Transport transport = new() { SpeedReplyDelay = SpeedReplyDelay, ReturnVin = ReturnVin };
             Transports.Enqueue(transport);
 
             return transport;
@@ -253,6 +283,8 @@ public sealed class SensoredObdSourceTests
         private readonly Channel<ReadOnlyMemory<byte>> _receive = Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
         internal volatile bool StopReplies;
         internal bool FailDispose { get; set; }
+        internal bool ReturnVin { get; init; }
+        internal System.Collections.Concurrent.ConcurrentQueue<string> Commands { get; } = new();
         internal TimeSpan SpeedReplyDelay { get; init; }
         internal int DisposeCount { get; private set; }
 
@@ -267,6 +299,7 @@ public sealed class SensoredObdSourceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             string command = Encoding.ASCII.GetString(data.Span).Trim();
+            Commands.Enqueue(command);
             if (StopReplies && command == "010D")
             {
                 return;
@@ -281,12 +314,17 @@ public sealed class SensoredObdSourceTests
             {
                 "ATI" => "ELM327 v2.2",
                 "STDI" => "OBDLink CX test",
+                "0902" when ReturnVin => "7E8 10 14 49 02 01 31 48 47\r7E8 21 43 4D 38 32 36 33 33\r7E8 22 41 30 30 34 33 35 32",
+                "0902" => "NO DATA",
                 "0100" => "7E8 06 41 00 00 08 00 00",
                 "0120" or "0140" => "NO DATA",
                 "010D" => "7E8 03 41 0D 24",
                 _ => "OK"
             };
-            if (!_receive.Writer.TryWrite(Encoding.ASCII.GetBytes(response + "\r>")))
+            byte[] bytes = Encoding.ASCII.GetBytes(response + "\r>");
+            int split = bytes.Length / 2;
+            if (!_receive.Writer.TryWrite(bytes.AsMemory(0, split))
+                || !_receive.Writer.TryWrite(bytes.AsMemory(split)))
             {
                 throw new IOException("Test transport is closed.");
             }

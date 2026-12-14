@@ -784,6 +784,61 @@ the full-rate fusion owner using measurement time, remaining continuous across s
 
 ### Fuel units, tank fills and consumption
 
+#### Car profiles and OneDrive fuel data
+
+After the first live OBD readings, Sensored resolves the car before tracking fuel.
+ELM-compatible OBDLink/AD20 connections request the VIN once per connection with
+read-only Mode 09 PID 02. Multi-frame CAN replies are reassembled per ECU; incomplete,
+invalid or conflicting VINs are never guessed. BlueDriver currently uses manual
+identification. A timed-out VIN request reconnects without probing rather than reusing
+an unsynchronized command stream. Ordinary telemetry continues when VIN is unsupported.
+
+Standard OBD-II transmits only the VIN, not manufacturer/model names. Sensored decodes
+the VIN read over Bluetooth: the manufacturer comes from its World Manufacturer
+Identifier (offline table), and model and model year from the public NHTSA vPIC VIN
+decoder when online. Names are never inferred from the adapter or ECU name.
+
+An existing profile is selected by exact VIN, independent of the Bluetooth adapter or
+tracking device; missing manufacturer/model values of that profile are filled from the
+decoded VIN, never overwriting what you entered. When VIN, manufacturer and model are
+all known for a new car, its profile is created automatically. Otherwise (no VIN, or
+offline/undecodable model), choose an existing car or create one; the dialog is
+prefilled with whatever was identified. An unidentified connection asks again
+after reconnecting, since one adapter may be moved between cars. Cancel leaves fuel
+tracking unassigned; it never silently writes into the previous car. Configure profiles
+only while parked or through a passenger.
+
+Open **Tools > Options > Fuel > Car profiles and shared fuel folder...** to manage the
+selection and storage folder. The default is `Apps\Sensored\Vehicles` beneath an
+available OneDrive account. If OneDrive is not configured, choose a OneDrive-synced
+folder explicitly; there is no silent device-local storage fallback. Choose the **same
+synced folder and existing car profile** on every tracker, and let OneDrive finish
+syncing before handing the car to another device. The Consumption tab shows the active
+car, VIN and folder.
+
+Each car has its own learned/overridden tank capacity, fill-detection baseline, pending
+fill reports, completed fill history and session summaries. Each tracking installation
+writes its own state file atomically, so two trackers do not overwrite the same fuel
+file. Completed reports are deduplicated and session checkpoints merged on load/save.
+The newest actual fuel observation supplies fill state; the newest capacity edit supplies
+tank capacity, so an idle tracker's later shutdown cannot replace newer measurements or
+learning. Session summaries checkpoint every 30 seconds; reports, disconnects, resets and
+normal shutdown save immediately. A selected car starts a fresh live session; historical
+summaries remain in the shared files, not added to the current trip counter. OneDrive itself performs
+synchronization; this is eventual sync, not a simultaneous multi-driver database.
+Keep device clocks correct and avoid editing the same profile concurrently. Sync or
+file errors are shown, not replaced with empty histories. VINs and fuel records are
+stored in readable JSON in the chosen account. Only the VIN is sent to the NHTSA vPIC
+service for decoding; a failed or offline lookup simply falls back to manual input.
+
+The profile dialog offers an explicit, one-time import of this device's previous
+unassigned fuel data. It is not automatically attributed to an arbitrary car, and the
+original settings remain available. Fuel units and general display preferences stay
+local; tank capacity and fuel history belong to the selected car. Replay neither
+selects a live profile nor modifies shared fuel records.
+
+#### Units and fill reporting
+
 Double-click (double-tap) the fuel/battery instrument to cycle the fuel readout between
 **%**, **US gallons** and **liters**. Volumes use the `##0.0` format and are right-aligned, so the
 decimal point stays in one column as values change; the rail always shows the percentage and the
@@ -806,15 +861,15 @@ capacity, forget the learned value, and change the fill threshold and settle tim
 **Tools → Options → Consumption → Report a fuel fill...** opens a retained, unreported fill
 or starts a manual report. Check or correct the assumed starting percentage, peak and local
 start date/time, then enter the amount in liters or US gallons. Reporting saves the levels,
-dates and amount locally and learns capacity only from a plausible, positive rise. A
+dates and amount in the selected car's shared folder and learns capacity only from a plausible, positive rise. A
 declined automatic prompt remains available here after a restart. Reporting is disabled in replay.
 For a manual report, **Save now; wait for the fuel gauge to settle** starts checked:
 save the amount and correct starting level immediately, even if the gauge has not moved yet.
 Sensored retains this pending report across restarts and learns capacity when the observed peak
 settles, without asking for the amount again. Clear the check only when you can supply a settled peak.
 
-The **Consumption** tab in the lower-right quadrant shows the session (since sensors were started,
-together with the trip counter): fuel in tank, tank capacity, fuel used, distance, economy
+The **Consumption** tab in the lower-right quadrant shows the session (since the car was selected
+or the trip counter was reset): fuel in tank, tank capacity, fuel used, distance, economy
 (L/100 km in % and liter modes, US mpg and miles in gallon mode), sportiness and battery-only
 driving time, plus a histogram of fuel used per block (default 5 minutes; 1–30 in
 **Options → Consumption**). Fuel use is integrated from the OBD2 fuel rate (PID 5E) when available,

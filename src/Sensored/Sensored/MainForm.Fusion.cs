@@ -43,7 +43,19 @@ public partial class MainForm
     private async Task StartFusionInputAsync(string? replayPath, FusionContinuity continuity)
     {
         bool wasReplay = _obdReplayActive;
+        if (!wasReplay && replayPath is not null)
+        {
+            PersistFuelState(immediate: true);
+            _fuelPersistenceSuspended = true;
+        }
+
         _obdReplayActive = replayPath is not null;
+        if (wasReplay && !_obdReplayActive)
+        {
+            _profileConnectionObserved = false;
+            _activeProfileForConnection = false;
+        }
+
         if ((_obdReplayActive && continuity == FusionContinuity.Reset) || (wasReplay && !_obdReplayActive))
         {
             _horizonMode = _obdReplayActive ? HorizonSourceMode.FusionGps : PreferredLiveHorizonMode;

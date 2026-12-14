@@ -80,6 +80,23 @@ and DPI settle, replacing prior computed minima, not accumulating them.
 
 Avoid `DateTimePicker` and `MonthCalendar` by default. That is an accessibility and dark-mode preference, not a claim that the platform lacks those controls. See [options](../../winforms-options-dialog/SKILL.md).
 
+## Text values never size the layout
+
+`TextBox` (every `TextBoxBase`) reports the width of its entire `Text` from `GetPreferredSize` (a 300-character path measures about 1500 px). It is the value, not a design demand. Anything that measures preferred size therefore inflates with runtime data: an AutoSize column, an undocked AutoSize `TableLayoutPanel`/`GroupBox`, a content-sized dialog, and any helper that copies a table's preferred size into `MinimumSize` or `AutoScrollMinSize`. Symptom: an Options page or modal opens much wider than its content, with a horizontal scrollbar, only after a long folder, path, URL or note is loaded.
+
+Design rules:
+
+- Text editors live in a Percent column with `Anchor = Left|Right` (or `Dock = Fill`). Captions and `...` buttons take the AutoSize columns.
+- Every container chain above an editor is width-constrained by docking or a Percent column. Width may be AutoSize only where no `TextBoxBase` is below it.
+- The editor's width demand is its font-settled minimum (see Empty editors). Long values scroll inside the editor; show the full value in a tooltip or `AccessibleDescription` when it matters.
+
+Repair in an existing dialog:
+
+1. Reproduce: assign a long value to each text editor before `Show()`, then check `page.HorizontalScroll.Visible`, `page.AutoScrollMinSize.Width` and the dialog width.
+2. Move editors out of AutoSize columns or undocked AutoSize containers into a Percent column.
+3. If a layout helper measures `GetPreferredSize` of tables or pages, cap each `TextBoxBase` to its minimum only while measuring: save `MaximumSize`, set `MaximumSize = new Size(MinimumSize.Width, 0)` (WinForms clamps preferred size to it), measure, then restore `MaximumSize` and `PerformLayout()` the parents so the editor stretches again. Never leave a permanent `MaximumSize` on an anchored editor; it stops stretching. In Sensored this lives in `src\Shared\DialogLayout.cs` (`FitToWorkingArea`/`RestoreEditorWidths`).
+4. Add a regression test with a long value; it must fail before the repair (see `LongTextBoxValuesDoNotWidenOptionsPagesOrCauseHorizontalScrolling`).
+
 ## Hosted views
 
 A UserControl that is a tab, wizard, or complex-form view part uses `AutoScaleMode.Inherit`. The host owns scaling. Do not set `Font` on that view or make it a second DPI root. An explicit `Font` on a hosted `ContainerControl` is skipped by the parent's font scale and does not receive `OnFontChanged` when only the host font changes. An explicit `Font` on a non-container child can be bounds-scaled while its font stays. A top-level window or an intentional scaling-root custom control may set its own `AutoScaleMode`.

@@ -9,6 +9,11 @@ internal sealed record ObdTelemetrySnapshot(bool Enabled, bool Connected, ObdRea
     /// <summary>Gets the selected device's advertised name.</summary>
     public string? DeviceName { get; init; }
 
+    /// <summary>
+    ///  Gets the completed vehicle identification attempt, or null while it is pending.
+    /// </summary>
+    public VehicleIdentification? Vehicle { get; init; }
+
     /// <summary>Gets the measured valid speed-report cadence, not the polling target.</summary>
     public double Hertz { get; init; }
 
@@ -34,19 +39,30 @@ internal sealed record ObdTelemetrySnapshot(bool Enabled, bool Connected, ObdRea
 internal sealed class ObdTelemetrySource : IAsyncDisposable
 {
     private readonly ObdLinkConnection _connection;
+    private readonly Func<VehicleIdentification, CancellationToken, Task<VehicleIdentification>> _vinDecoder;
+    private readonly CancellationTokenSource _disposed = new();
+    private VehicleIdentification? _vehicle;
+    private int _vehicleRequest;
     private ObdTelemetrySnapshot _latest = ObdTelemetrySnapshot.Disabled with { Enabled = true, Status = "OBD2 searching" };
 
     internal ObdTelemetrySource(IBluetoothDeviceScanner? scanner = null,
         IBluetoothDeviceInspector? inspector = null, IBluetoothTransportFactory? transports = null,
         TimeSpan? searchDuration = null, ObdAdapterKind adapter = ObdAdapterKind.ObdLinkCx,
-        Action<ObdDiagnosticEntry>? rawTraffic = null, BluetoothDeviceInfo? selectedDevice = null)
+        Action<ObdDiagnosticEntry>? rawTraffic = null, BluetoothDeviceInfo? selectedDevice = null,
+        Func<VehicleIdentification, CancellationToken, Task<VehicleIdentification>>? vinDecoder = null)
     {
-        _connection = new(searchDuration: searchDuration, scanner: scanner, inspector: inspector, transports: transports);
+        _vinDecoder = vinDecoder ?? VinDecoder.DecodeAsync;
+        VehicleIdentificationTransportFactory identifying = new(
+            inner: transports ?? new BluetoothTransportFactory(),
+            adapter: adapter,
+            publish: PublishVehicle,
+            traffic: rawTraffic);
+        _connection = new(searchDuration: searchDuration, scanner: scanner, inspector: inspector, transports: identifying);
         _connection.RawTrafficReceived += rawTraffic;
         _connection.Changed += OnConnectionChanged;
         _connection.TelemetryReceived += readings =>
         {
-            ObdTelemetrySnapshot snapshot = Latest with { Readings = readings };
+            ObdTelemetrySnapshot snapshot = Latest with { Readings = readings, Vehicle = Volatile.Read(ref _vehicle) };
             ReadingChanged?.Invoke(snapshot);
         };
         _connection.Start(adapter, selectedDevice);
@@ -61,6 +77,7 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
         Volatile.Write(ref _latest, new(true, snapshot.Connected, snapshot.Readings, snapshot.Status)
         {
             DeviceName = snapshot.DeviceName,
+            Vehicle = Volatile.Read(ref _vehicle),
             Hertz = snapshot.Statistics?.SamplesPerSecond ?? 0,
             Searching = snapshot.Searching,
             HasConnected = snapshot.HasConnected
@@ -68,6 +85,49 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
         ReadingChanged?.Invoke(Latest);
     }
 
-    public ValueTask DisposeAsync()
-        => _connection.DisposeAsync();
+    /// <summary>
+    ///  Keeps the identity pending while the VIN is decoded, so a profile is chosen only once.
+    ///  Results of an earlier connection never overwrite a newer one.
+    /// </summary>
+    private void PublishVehicle(VehicleIdentification? identity)
+    {
+        int request = Interlocked.Increment(ref _vehicleRequest);
+        if (identity?.Vin is null)
+        {
+            Volatile.Write(ref _vehicle, identity);
+            return;
+        }
+
+        Volatile.Write(ref _vehicle, null);
+        _ = DecodeVehicleAsync(identity, request);
+    }
+
+    private async Task DecodeVehicleAsync(VehicleIdentification identity, int request)
+    {
+        VehicleIdentification decoded;
+        try
+        {
+            decoded = await _vinDecoder(identity, _disposed.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (_disposed.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            decoded = identity with { Manufacturer = VinDecoder.Manufacturer(identity.Vin) };
+        }
+
+        if (Volatile.Read(ref _vehicleRequest) == request)
+        {
+            Volatile.Write(ref _vehicle, decoded);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _disposed.CancelAsync().ConfigureAwait(false);
+        await _connection.DisposeAsync().ConfigureAwait(false);
+        _disposed.Dispose();
+    }
 }

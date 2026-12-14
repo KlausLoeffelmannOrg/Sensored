@@ -7,6 +7,7 @@ using WarpToolkit.Sensors.Fusion;
 using WarpToolkit.Sensors.Payloads;
 using WarpToolkit.Sensors.Presentation;
 using WarpToolkit.WinForms.AppServices;
+using WarpToolkit.WinForms.DirectX.Controls;
 using WarpToolkit.WinForms.Sensors.DirectX;
 using WinFormsFusionGauges.WinFormsApp;
 using WarpToolkit.Windows.Bluetooth;
@@ -1229,7 +1230,7 @@ public sealed class FusionSetupAppTests
             SetField(form, "_learningOpenFailed", true);
             form.Show();
             Invoke(form, "SetStatus", "Receiver ready", true);
-            D2DPopup popup = Field<D2DPopup>(form, "_statusNotification");
+            D2DNotificationPopup popup = Field<D2DNotificationPopup>(form, "_statusNotification");
             Assert.True(popup.Visible);
             Assert.Same(form, popup.Owner);
             Assert.Equal("Receiver ready", popup.Text);
@@ -1270,7 +1271,7 @@ public sealed class FusionSetupAppTests
             using Panel map = new() { Dock = DockStyle.Fill, BackColor = Color.SteelBlue };
             owner.Controls.Add(map);
             owner.Show();
-            using D2DPopup popup = new();
+            using D2DNotificationPopup popup = new();
             string message = string.Join(Environment.NewLine, Enumerable.Repeat(
                 "Fusion status changed; open Fusion setup for the current support details.", 5));
             popup.ShowNotification(owner, map, message);
@@ -1318,7 +1319,7 @@ public sealed class FusionSetupAppTests
             using Panel map = new() { Dock = DockStyle.Fill };
             owner.Controls.Add(map);
             owner.Show();
-            using D2DPopup popup = new();
+            using D2DNotificationPopup popup = new();
             string[] answers = ["Keep", "Discard", "Later", "Pause questions"];
             int? selected = null;
             popup.ShowQuestion(owner, map, "Review this observation?", answers, index => selected = index);
