@@ -14,8 +14,12 @@ internal static class Program
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
         ObdAdapterProbe bluedriver <exact-name-or-address> [--live]
         ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only]
+        ObdAdapterProbe info <exact-name>
 
         list/inspect discover and read service metadata only; they send no adapter commands.
+        info connects through the auto-classified transport (classic SPP or BLE UART) and runs a
+        fixed read-only ELM query set: identity, voltage, protocol, supported/live mode 01 PIDs,
+        mode 09 vehicle info and mode 03/07 stored/pending DTCs. It never clears codes.
         probe subscribes to the explicitly selected endpoints and sends only ATI\r.
         Use probe ONLY on confirmed diagnostic UART endpoints, never firmware-update services.
         A Bluetooth connection or ELM identity does not establish vehicle telemetry support.
@@ -49,7 +53,7 @@ internal static class Program
             return 2;
         }
 
-        using CancellationTokenSource stop = new(TimeSpan.FromSeconds(60));
+        using CancellationTokenSource stop = new(TimeSpan.FromSeconds(args[0] == "info" ? 240 : 60));
         ConsoleCancelEventHandler cancel = (_, e) =>
         {
             e.Cancel = true;
@@ -77,7 +81,7 @@ internal static class Program
                     new()
                     {
                         IncludeUnpaired = false,
-                        IncludeClassic = args[0] == "list",
+                        IncludeClassic = args[0] is "list" or "inspect" or "info",
                         IncludeAdvertisements = false
                     }, stop.Token);
                 if (args[0] == "list")
@@ -123,6 +127,24 @@ internal static class Program
             Console.Error.WriteLine("TransportVerdict describes byte transport, NOT OBD protocol compatibility.");
             if (args[0] == "inspect")
             {
+                return 0;
+            }
+
+            if (args[0] == "info")
+            {
+                await using IBluetoothTransport infoTransport = new BluetoothTransportFactory().Create(profile);
+                infoTransport.ConnectionStateChanged += (_, e) =>
+                    Console.Error.WriteLine($"Transport: {e.State} {e.Error?.Message}");
+                using CancellationTokenSource infoConnection = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                infoConnection.CancelAfter(TimeSpan.FromSeconds(20));
+                await infoTransport.ConnectAsync(infoConnection.Token);
+                IReadOnlyList<ElmInfoExchange> exchanges = await ElmInfoProbe.RunAsync(infoTransport, Console.Error, stop.Token);
+                Console.WriteLine(JsonSerializer.Serialize(new
+                {
+                    Device = device.Name,
+                    profile.TransportVerdict,
+                    Exchanges = exchanges
+                }, s_jsonOptions));
                 return 0;
             }
 
@@ -172,6 +194,7 @@ internal static class Program
     internal static bool ValidArguments(string[] args)
         => args is ["list"]
             || (args is ["inspect", var selector] && !string.IsNullOrWhiteSpace(selector))
+            || (args is ["info", var infoSelector] && !string.IsNullOrWhiteSpace(infoSelector))
             || (args is ["bluedriver", _] or ["bluedriver", _, "--live"] && !string.IsNullOrWhiteSpace(args[1]))
             || (args is ["elm327", _, "--live"] or ["elm327", _, "--live", "--speed-only"]
                 && !string.IsNullOrWhiteSpace(args[1]))

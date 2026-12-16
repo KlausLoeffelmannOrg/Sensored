@@ -731,6 +731,11 @@ internal sealed partial class OptionsDialog : Form
             + $"Other {ReadingFormats.Preview(formats.Rest, 12.345678d)}";
     }
 
+    private void OnBluetoothDeviceSelectionChanged(object sender, EventArgs e)
+    {
+
+    }
+
     /// <summary>
     ///  Associates a source caption with its service source kind.
     /// </summary>
