@@ -72,6 +72,7 @@ internal sealed partial class OptionsDialog
     private async Task ScanBluetoothOptionsAsync(CancellationTokenSource cancellation)
     {
         string outcome = "Scan complete";
+
         try
         {
             await foreach (BluetoothDeviceInfo device in _bluetoothScanner.WatchAsync(

@@ -22,15 +22,6 @@ partial class OptionsDialog
         components = new System.ComponentModel.Container();
         System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(OptionsDialog));
         _rootLayout = new TableLayoutPanel();
-        _carProfilesButton = new Button();
-        _sectionToolStrip = new SymbolToolStrip();
-        _sourceSectionButton = new SymbolToolStripButton();
-        _bluetoothSectionButton = new SymbolToolStripButton();
-        _sensorsSectionButton = new SymbolToolStripButton();
-        _displaySectionButton = new SymbolToolStripButton();
-        _mapSectionButton = new SymbolToolStripButton();
-        _recordingSectionButton = new SymbolToolStripButton();
-        _replaySectionButton = new SymbolToolStripButton();
         _tabControl = new TabControl();
         _sourcePage = new TabPage();
         _sourceLayout = new TableLayoutPanel();
@@ -103,7 +94,6 @@ partial class OptionsDialog
         _toolbarSizeLabel = new Label();
         _toolbarSizeComboBox = new ComboBox();
         _numberPreviewLabel = new Label();
-        _speedometerOptions = new WarpToolkit.WinForms.Sensors.DirectX.SpeedometerOptionsView();
         _exceptionPopupLabel = new Label();
         _exceptionPopupUpDown = new NumericUpDown();
         _forceObdGaugesCheckBox = new CheckBox();
@@ -143,9 +133,9 @@ partial class OptionsDialog
         _buttonPanel = new TableLayoutPanel();
         _okButton = new Button();
         _cancelButton = new Button();
+        _carProfilesButton = new Button();
         _bluetoothScanTimer = new System.Windows.Forms.Timer(components);
         _rootLayout.SuspendLayout();
-        _sectionToolStrip.SuspendLayout();
         _tabControl.SuspendLayout();
         _sourcePage.SuspendLayout();
         _sourceLayout.SuspendLayout();
@@ -180,19 +170,11 @@ partial class OptionsDialog
         _bluetoothStatusStrip.SuspendLayout();
         _buttonPanel.SuspendLayout();
         SuspendLayout();
-        _carProfilesButton.Name = "_carProfilesButton";
-        _carProfilesButton.Text = "Car profiles and shared fuel folder...";
-        _carProfilesButton.AccessibleName = "Choose a car profile and OneDrive fuel data folder";
-        _carProfilesButton.AutoSize = true;
-        _carProfilesButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _carProfilesButton.Anchor = AnchorStyles.Left;
-        _carProfilesButton.Click += OnCarProfilesClick;
         // 
         // _rootLayout
         // 
         _rootLayout.ColumnCount = 1;
         _rootLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _rootLayout.Controls.Add(_sectionToolStrip, 0, 0);
         _rootLayout.Controls.Add(_tabControl, 0, 1);
         _rootLayout.Controls.Add(_bluetoothStatusStrip, 0, 2);
         _rootLayout.Controls.Add(_buttonPanel, 0, 3);
@@ -209,80 +191,6 @@ partial class OptionsDialog
         _rootLayout.Size = new Size(1543, 1241);
         _rootLayout.TabIndex = 0;
         // 
-        // _sectionToolStrip
-        // 
-        _sectionToolStrip.Font = new Font("Segoe UI", 10.125F, FontStyle.Regular, GraphicsUnit.Point, 0);
-        _sectionToolStrip.GripStyle = ToolStripGripStyle.Hidden;
-        _sectionToolStrip.ImageScalingSize = new Size(64, 64);
-        _sectionToolStrip.Items.AddRange(new ToolStripItem[] { _sourceSectionButton, _bluetoothSectionButton, _sensorsSectionButton, _displaySectionButton, _mapSectionButton, _recordingSectionButton, _replaySectionButton });
-        _sectionToolStrip.Location = new Point(17, 20);
-        _sectionToolStrip.Name = "_sectionToolStrip";
-        _sectionToolStrip.Padding = new Padding(7, 3, 7, 3);
-        _sectionToolStrip.Size = new Size(1509, 53);
-        _sectionToolStrip.TabIndex = 0;
-        // 
-        // _sourceSectionButton
-        // 
-        _sourceSectionButton.CheckOnClick = true;
-        _sourceSectionButton.Image = null;
-        _sourceSectionButton.Name = "_sourceSectionButton";
-        _sourceSectionButton.Size = new Size(101, 41);
-        _sourceSectionButton.Text = "Source";
-        _sourceSectionButton.Click += OnSourceSectionClick;
-        // 
-        // _bluetoothSectionButton
-        // 
-        _bluetoothSectionButton.Image = null;
-        _bluetoothSectionButton.Name = "_bluetoothSectionButton";
-        _bluetoothSectionButton.Size = new Size(137, 41);
-        _bluetoothSectionButton.Text = "Bluetooth";
-        _bluetoothSectionButton.Click += OnBluetoothSectionClick;
-        // 
-        // _sensorsSectionButton
-        // 
-        _sensorsSectionButton.CheckOnClick = true;
-        _sensorsSectionButton.Image = null;
-        _sensorsSectionButton.Name = "_sensorsSectionButton";
-        _sensorsSectionButton.Size = new Size(111, 41);
-        _sensorsSectionButton.Text = "Sensors";
-        _sensorsSectionButton.Click += OnSensorsSectionClick;
-        // 
-        // _displaySectionButton
-        // 
-        _displaySectionButton.CheckOnClick = true;
-        _displaySectionButton.Image = null;
-        _displaySectionButton.Name = "_displaySectionButton";
-        _displaySectionButton.Size = new Size(108, 41);
-        _displaySectionButton.Text = "Display";
-        _displaySectionButton.Click += OnDisplaySectionClick;
-        // 
-        // _mapSectionButton
-        // 
-        _mapSectionButton.CheckOnClick = true;
-        _mapSectionButton.Image = null;
-        _mapSectionButton.Name = "_mapSectionButton";
-        _mapSectionButton.Size = new Size(163, 41);
-        _mapSectionButton.Text = "Map / route";
-        _mapSectionButton.Click += OnMapSectionClick;
-        // 
-        // _recordingSectionButton
-        // 
-        _recordingSectionButton.CheckOnClick = true;
-        _recordingSectionButton.Image = null;
-        _recordingSectionButton.Name = "_recordingSectionButton";
-        _recordingSectionButton.Size = new Size(141, 41);
-        _recordingSectionButton.Text = "Recording";
-        _recordingSectionButton.Click += OnRecordingSectionClick;
-        // 
-        // _replaySectionButton
-        // 
-        _replaySectionButton.CheckOnClick = true;
-        _replaySectionButton.Image = null;
-        _replaySectionButton.Name = "_replaySectionButton";
-        _replaySectionButton.Size = new Size(100, 41);
-        _replaySectionButton.Text = "Replay";
-        _replaySectionButton.Click += OnReplaySectionClick;
-        // 
         // _tabControl
         // 
         _tabControl.Controls.Add(_sourcePage);
@@ -293,11 +201,11 @@ partial class OptionsDialog
         _tabControl.Controls.Add(_recordingPage);
         _tabControl.Controls.Add(_replayPage);
         _tabControl.Dock = DockStyle.Fill;
-        _tabControl.Location = new Point(24, 80);
+        _tabControl.Location = new Point(24, 27);
         _tabControl.Margin = new Padding(7);
         _tabControl.Name = "_tabControl";
         _tabControl.SelectedIndex = 0;
-        _tabControl.Size = new Size(1495, 982);
+        _tabControl.Size = new Size(1495, 1035);
         _tabControl.TabIndex = 1;
         _tabControl.SelectedIndexChanged += OnSelectedSectionChanged;
         // 
@@ -308,7 +216,7 @@ partial class OptionsDialog
         _sourcePage.Location = new Point(8, 51);
         _sourcePage.Margin = new Padding(7);
         _sourcePage.Name = "_sourcePage";
-        _sourcePage.Size = new Size(1479, 923);
+        _sourcePage.Size = new Size(1479, 976);
         _sourcePage.TabIndex = 0;
         _sourcePage.Text = "Source";
         _sourcePage.UseVisualStyleBackColor = true;
@@ -352,14 +260,14 @@ partial class OptionsDialog
         _sourceLayout.RowStyles.Add(new RowStyle());
         _sourceLayout.RowStyles.Add(new RowStyle());
         _sourceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 23F));
-        _sourceLayout.Size = new Size(1479, 647);
+        _sourceLayout.Size = new Size(1479, 667);
         _sourceLayout.TabIndex = 0;
         // 
         // _sourceLabel
         // 
         _sourceLabel.Anchor = AnchorStyles.Left;
         _sourceLabel.AutoSize = true;
-        _sourceLabel.Location = new Point(24, 27);
+        _sourceLabel.Location = new Point(24, 30);
         _sourceLabel.Margin = new Padding(7, 0, 7, 0);
         _sourceLabel.Name = "_sourceLabel";
         _sourceLabel.Size = new Size(186, 37);
@@ -382,7 +290,7 @@ partial class OptionsDialog
         // 
         _serialPortLabel.Anchor = AnchorStyles.Left;
         _serialPortLabel.AutoSize = true;
-        _serialPortLabel.Location = new Point(24, 79);
+        _serialPortLabel.Location = new Point(24, 87);
         _serialPortLabel.Margin = new Padding(7, 0, 7, 0);
         _serialPortLabel.Name = "_serialPortLabel";
         _serialPortLabel.Size = new Size(145, 37);
@@ -393,7 +301,7 @@ partial class OptionsDialog
         // 
         _serialPortComboBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _serialPortComboBox.FormattingEnabled = true;
-        _serialPortComboBox.Location = new Point(363, 78);
+        _serialPortComboBox.Location = new Point(363, 83);
         _serialPortComboBox.Margin = new Padding(6);
         _serialPortComboBox.Name = "_serialPortComboBox";
         _serialPortComboBox.Size = new Size(1093, 45);
@@ -403,7 +311,7 @@ partial class OptionsDialog
         // 
         _gnssProfileLabel.Anchor = AnchorStyles.Left;
         _gnssProfileLabel.AutoSize = true;
-        _gnssProfileLabel.Location = new Point(24, 131);
+        _gnssProfileLabel.Location = new Point(24, 144);
         _gnssProfileLabel.Margin = new Padding(7, 0, 7, 0);
         _gnssProfileLabel.Name = "_gnssProfileLabel";
         _gnssProfileLabel.Size = new Size(174, 37);
@@ -414,7 +322,7 @@ partial class OptionsDialog
         // 
         _gnssProfileComboBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _gnssProfileComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        _gnssProfileComboBox.Location = new Point(363, 130);
+        _gnssProfileComboBox.Location = new Point(363, 140);
         _gnssProfileComboBox.Margin = new Padding(6);
         _gnssProfileComboBox.Name = "_gnssProfileComboBox";
         _gnssProfileComboBox.Size = new Size(1093, 45);
@@ -424,7 +332,7 @@ partial class OptionsDialog
         // _allowReceiverCommandsCheckBox
         // 
         _allowReceiverCommandsCheckBox.AutoSize = true;
-        _allowReceiverCommandsCheckBox.Location = new Point(363, 182);
+        _allowReceiverCommandsCheckBox.Location = new Point(363, 197);
         _allowReceiverCommandsCheckBox.Margin = new Padding(6);
         _allowReceiverCommandsCheckBox.Name = "_allowReceiverCommandsCheckBox";
         _allowReceiverCommandsCheckBox.Size = new Size(529, 78);
@@ -435,7 +343,7 @@ partial class OptionsDialog
         // _sourceApplyHintLabel
         // 
         _sourceApplyHintLabel.AutoSize = true;
-        _sourceApplyHintLabel.Location = new Point(363, 358);
+        _sourceApplyHintLabel.Location = new Point(363, 373);
         _sourceApplyHintLabel.Margin = new Padding(6);
         _sourceApplyHintLabel.MaximumSize = new Size(1154, 0);
         _sourceApplyHintLabel.Name = "_sourceApplyHintLabel";
@@ -447,7 +355,7 @@ partial class OptionsDialog
         // 
         _gpsTargetRateLabel.Anchor = AnchorStyles.Left;
         _gpsTargetRateLabel.AutoSize = true;
-        _gpsTargetRateLabel.Location = new Point(24, 408);
+        _gpsTargetRateLabel.Location = new Point(24, 426);
         _gpsTargetRateLabel.Margin = new Padding(7, 0, 7, 0);
         _gpsTargetRateLabel.Name = "_gpsTargetRateLabel";
         _gpsTargetRateLabel.Size = new Size(291, 37);
@@ -458,7 +366,7 @@ partial class OptionsDialog
         // 
         _gpsTargetRateComboBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _gpsTargetRateComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        _gpsTargetRateComboBox.Location = new Point(363, 407);
+        _gpsTargetRateComboBox.Location = new Point(363, 422);
         _gpsTargetRateComboBox.Margin = new Padding(6);
         _gpsTargetRateComboBox.Name = "_gpsTargetRateComboBox";
         _gpsTargetRateComboBox.Size = new Size(1093, 45);
@@ -468,7 +376,7 @@ partial class OptionsDialog
         // 
         _accelerationDampingLabel.Anchor = AnchorStyles.Left;
         _accelerationDampingLabel.AutoSize = true;
-        _accelerationDampingLabel.Location = new Point(24, 460);
+        _accelerationDampingLabel.Location = new Point(24, 480);
         _accelerationDampingLabel.Margin = new Padding(7);
         _accelerationDampingLabel.Name = "_accelerationDampingLabel";
         _accelerationDampingLabel.Size = new Size(326, 74);
@@ -481,7 +389,7 @@ partial class OptionsDialog
         _accelerationDampingComboBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _accelerationDampingComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
         _accelerationDampingComboBox.FormattingEnabled = true;
-        _accelerationDampingComboBox.Location = new Point(363, 477);
+        _accelerationDampingComboBox.Location = new Point(363, 497);
         _accelerationDampingComboBox.Margin = new Padding(6);
         _accelerationDampingComboBox.Name = "_accelerationDampingComboBox";
         _accelerationDampingComboBox.Size = new Size(1093, 45);
@@ -492,7 +400,7 @@ partial class OptionsDialog
         _accelerationDampingHintLabel.AutoSize = true;
         _sourceLayout.SetColumnSpan(_accelerationDampingHintLabel, 2);
         _accelerationDampingHintLabel.Dock = DockStyle.Fill;
-        _accelerationDampingHintLabel.Location = new Point(23, 547);
+        _accelerationDampingHintLabel.Location = new Point(23, 567);
         _accelerationDampingHintLabel.Margin = new Padding(6);
         _accelerationDampingHintLabel.Name = "_accelerationDampingHintLabel";
         _accelerationDampingHintLabel.Size = new Size(1433, 74);
@@ -502,7 +410,7 @@ partial class OptionsDialog
         // _receiverWarningLabel
         // 
         _receiverWarningLabel.AutoSize = true;
-        _receiverWarningLabel.Location = new Point(363, 272);
+        _receiverWarningLabel.Location = new Point(363, 287);
         _receiverWarningLabel.Margin = new Padding(6);
         _receiverWarningLabel.Name = "_receiverWarningLabel";
         _receiverWarningLabel.Size = new Size(1038, 74);
@@ -513,9 +421,9 @@ partial class OptionsDialog
         // 
         _bluetoothPage.AutoScroll = true;
         _bluetoothPage.Controls.Add(_bluetoothLayout);
-        _bluetoothPage.Location = new Point(8, 51);
+        _bluetoothPage.Location = new Point(8, 46);
         _bluetoothPage.Name = "_bluetoothPage";
-        _bluetoothPage.Size = new Size(1479, 923);
+        _bluetoothPage.Size = new Size(1479, 986);
         _bluetoothPage.TabIndex = 1;
         _bluetoothPage.Text = "Bluetooth";
         // 
@@ -541,6 +449,7 @@ partial class OptionsDialog
         _bluetoothLayout.Controls.Add(_bluetoothSearchUpDown, 1, 7);
         _bluetoothLayout.Dock = DockStyle.Fill;
         _bluetoothLayout.Location = new Point(0, 0);
+        _bluetoothLayout.MaximumSize = new Size(1600, 1000);
         _bluetoothLayout.Name = "_bluetoothLayout";
         _bluetoothLayout.Padding = new Padding(12);
         _bluetoothLayout.RowCount = 8;
@@ -552,7 +461,7 @@ partial class OptionsDialog
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
-        _bluetoothLayout.Size = new Size(1479, 923);
+        _bluetoothLayout.Size = new Size(1479, 986);
         _bluetoothLayout.TabIndex = 0;
         // 
         // _bluetoothHint
@@ -609,7 +518,7 @@ partial class OptionsDialog
         _bluetoothDevices.Location = new Point(15, 185);
         _bluetoothDevices.MultiSelect = false;
         _bluetoothDevices.Name = "_bluetoothDevices";
-        _bluetoothDevices.Size = new Size(1449, 466);
+        _bluetoothDevices.Size = new Size(1449, 534);
         _bluetoothDevices.TabIndex = 2;
         _bluetoothDevices.UseCompatibleStateImageBehavior = false;
         _bluetoothDevices.View = View.Details;
@@ -643,7 +552,7 @@ partial class OptionsDialog
         // 
         _obdDeviceLabel.Anchor = AnchorStyles.Left;
         _obdDeviceLabel.AutoSize = true;
-        _obdDeviceLabel.Location = new Point(15, 658);
+        _obdDeviceLabel.Location = new Point(15, 726);
         _obdDeviceLabel.Name = "_obdDeviceLabel";
         _obdDeviceLabel.Size = new Size(175, 37);
         _obdDeviceLabel.TabIndex = 3;
@@ -654,17 +563,17 @@ partial class OptionsDialog
         _obdDeviceComboBox.AccessibleName = "OBD2 Bluetooth device";
         _obdDeviceComboBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _obdDeviceComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        _obdDeviceComboBox.Location = new Point(421, 657);
+        _obdDeviceComboBox.Location = new Point(421, 725);
         _obdDeviceComboBox.Name = "_obdDeviceComboBox";
         _obdDeviceComboBox.Size = new Size(1043, 45);
         _obdDeviceComboBox.TabIndex = 3;
-        _obdDeviceComboBox.SelectedIndexChanged += OnBluetoothDeviceSelectionChanged;
+        _obdDeviceComboBox.SelectedIndexChanged += this.OnBluetoothDeviceSelectionChanged;
         // 
         // _sensorDeviceLabel
         // 
         _sensorDeviceLabel.Anchor = AnchorStyles.Left;
         _sensorDeviceLabel.AutoSize = true;
-        _sensorDeviceLabel.Location = new Point(15, 707);
+        _sensorDeviceLabel.Location = new Point(15, 772);
         _sensorDeviceLabel.Name = "_sensorDeviceLabel";
         _sensorDeviceLabel.Size = new Size(293, 37);
         _sensorDeviceLabel.TabIndex = 4;
@@ -675,17 +584,17 @@ partial class OptionsDialog
         _sensorDeviceComboBox.AccessibleName = "Bluetooth sensor device";
         _sensorDeviceComboBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _sensorDeviceComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        _sensorDeviceComboBox.Location = new Point(421, 703);
+        _sensorDeviceComboBox.Location = new Point(421, 771);
         _sensorDeviceComboBox.Name = "_sensorDeviceComboBox";
         _sensorDeviceComboBox.Size = new Size(1043, 45);
         _sensorDeviceComboBox.TabIndex = 4;
-        _sensorDeviceComboBox.SelectedIndexChanged += OnBluetoothDeviceSelectionChanged;
+        _sensorDeviceComboBox.SelectedIndexChanged += this.OnBluetoothDeviceSelectionChanged;
         // 
         // _obdAdapterLabel
         // 
         _obdAdapterLabel.Anchor = AnchorStyles.Left;
         _obdAdapterLabel.AutoSize = true;
-        _obdAdapterLabel.Location = new Point(19, 758);
+        _obdAdapterLabel.Location = new Point(19, 821);
         _obdAdapterLabel.Margin = new Padding(7);
         _obdAdapterLabel.Name = "_obdAdapterLabel";
         _obdAdapterLabel.Size = new Size(272, 37);
@@ -698,7 +607,7 @@ partial class OptionsDialog
         _obdAdapterComboBox.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _obdAdapterComboBox.DropDownStyle = ComboBoxStyle.DropDownList;
         _obdAdapterComboBox.FormattingEnabled = true;
-        _obdAdapterComboBox.Location = new Point(424, 757);
+        _obdAdapterComboBox.Location = new Point(424, 820);
         _obdAdapterComboBox.Margin = new Padding(6);
         _obdAdapterComboBox.Name = "_obdAdapterComboBox";
         _obdAdapterComboBox.Size = new Size(1037, 45);
@@ -709,7 +618,7 @@ partial class OptionsDialog
         // 
         _obdSearchLabel.Anchor = AnchorStyles.Left;
         _obdSearchLabel.AutoSize = true;
-        _obdSearchLabel.Location = new Point(19, 812);
+        _obdSearchLabel.Location = new Point(19, 875);
         _obdSearchLabel.Margin = new Padding(7, 0, 7, 0);
         _obdSearchLabel.Name = "_obdSearchLabel";
         _obdSearchLabel.Size = new Size(392, 37);
@@ -718,7 +627,7 @@ partial class OptionsDialog
         // 
         // _obdSearchUpDown
         // 
-        _obdSearchUpDown.Location = new Point(424, 809);
+        _obdSearchUpDown.Location = new Point(424, 872);
         _obdSearchUpDown.Margin = new Padding(6);
         _obdSearchUpDown.Maximum = new decimal(new int[] { 15, 0, 0, 0 });
         _obdSearchUpDown.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
@@ -731,7 +640,7 @@ partial class OptionsDialog
         // 
         _bluetoothSearchLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _bluetoothSearchLabel.AutoSize = true;
-        _bluetoothSearchLabel.Location = new Point(15, 866);
+        _bluetoothSearchLabel.Location = new Point(15, 929);
         _bluetoothSearchLabel.Margin = new Padding(3);
         _bluetoothSearchLabel.Name = "_bluetoothSearchLabel";
         _bluetoothSearchLabel.Size = new Size(400, 37);
@@ -741,7 +650,7 @@ partial class OptionsDialog
         // _bluetoothSearchUpDown
         // 
         _bluetoothSearchUpDown.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        _bluetoothSearchUpDown.Location = new Point(423, 863);
+        _bluetoothSearchUpDown.Location = new Point(423, 926);
         _bluetoothSearchUpDown.Margin = new Padding(5);
         _bluetoothSearchUpDown.Maximum = new decimal(new int[] { 15, 0, 0, 0 });
         _bluetoothSearchUpDown.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
@@ -754,10 +663,10 @@ partial class OptionsDialog
         // 
         _sensorsPage.AutoScroll = true;
         _sensorsPage.Controls.Add(_sensorsLayout);
-        _sensorsPage.Location = new Point(8, 51);
+        _sensorsPage.Location = new Point(8, 46);
         _sensorsPage.Margin = new Padding(7);
         _sensorsPage.Name = "_sensorsPage";
-        _sensorsPage.Size = new Size(1479, 932);
+        _sensorsPage.Size = new Size(1479, 986);
         _sensorsPage.TabIndex = 5;
         _sensorsPage.Text = "Sensors";
         _sensorsPage.UseVisualStyleBackColor = true;
@@ -790,14 +699,14 @@ partial class OptionsDialog
         _sensorsLayout.RowStyles.Add(new RowStyle());
         _sensorsLayout.RowStyles.Add(new RowStyle());
         _sensorsLayout.RowStyles.Add(new RowStyle());
-        _sensorsLayout.Size = new Size(1479, 603);
+        _sensorsLayout.Size = new Size(1479, 608);
         _sensorsLayout.TabIndex = 0;
         // 
         // _sensorSourceLabel
         // 
         _sensorSourceLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _sensorSourceLabel.AutoSize = true;
-        _sensorSourceLabel.Location = new Point(20, 26);
+        _sensorSourceLabel.Location = new Point(20, 29);
         _sensorSourceLabel.Margin = new Padding(3);
         _sensorSourceLabel.Name = "_sensorSourceLabel";
         _sensorSourceLabel.Size = new Size(194, 37);
@@ -821,7 +730,7 @@ partial class OptionsDialog
         _sensorSourceHintLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _sensorSourceHintLabel.AutoSize = true;
         _sensorsLayout.SetColumnSpan(_sensorSourceHintLabel, 2);
-        _sensorSourceHintLabel.Location = new Point(22, 75);
+        _sensorSourceHintLabel.Location = new Point(22, 80);
         _sensorSourceHintLabel.Margin = new Padding(5);
         _sensorSourceHintLabel.MaximumSize = new Size(831, 0);
         _sensorSourceHintLabel.Name = "_sensorSourceHintLabel";
@@ -834,7 +743,7 @@ partial class OptionsDialog
         _internalFrameLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _internalFrameLabel.AutoSize = true;
         _sensorsLayout.SetColumnSpan(_internalFrameLabel, 2);
-        _internalFrameLabel.Location = new Point(20, 168);
+        _internalFrameLabel.Location = new Point(20, 173);
         _internalFrameLabel.Margin = new Padding(3, 14, 3, 3);
         _internalFrameLabel.Name = "_internalFrameLabel";
         _internalFrameLabel.Size = new Size(1439, 37);
@@ -848,7 +757,7 @@ partial class OptionsDialog
         _internalFrameButtons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _internalFrameButtons.Controls.Add(_editInternalReferenceButton);
         _internalFrameButtons.Controls.Add(_resetInternalReferenceButton);
-        _internalFrameButtons.Location = new Point(220, 211);
+        _internalFrameButtons.Location = new Point(220, 216);
         _internalFrameButtons.Name = "_internalFrameButtons";
         _internalFrameButtons.Size = new Size(1239, 57);
         _internalFrameButtons.TabIndex = 6;
@@ -885,7 +794,7 @@ partial class OptionsDialog
         _bluetoothFrameLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _bluetoothFrameLabel.AutoSize = true;
         _sensorsLayout.SetColumnSpan(_bluetoothFrameLabel, 2);
-        _bluetoothFrameLabel.Location = new Point(20, 285);
+        _bluetoothFrameLabel.Location = new Point(20, 290);
         _bluetoothFrameLabel.Margin = new Padding(3, 14, 3, 3);
         _bluetoothFrameLabel.Name = "_bluetoothFrameLabel";
         _bluetoothFrameLabel.Size = new Size(1439, 37);
@@ -899,7 +808,7 @@ partial class OptionsDialog
         _bluetoothFrameButtons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _bluetoothFrameButtons.Controls.Add(_editBluetoothReferenceButton);
         _bluetoothFrameButtons.Controls.Add(_resetBluetoothReferenceButton);
-        _bluetoothFrameButtons.Location = new Point(220, 328);
+        _bluetoothFrameButtons.Location = new Point(220, 333);
         _bluetoothFrameButtons.Name = "_bluetoothFrameButtons";
         _bluetoothFrameButtons.Size = new Size(1239, 57);
         _bluetoothFrameButtons.TabIndex = 8;
@@ -936,7 +845,7 @@ partial class OptionsDialog
         _sensorNoteLabel.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _sensorNoteLabel.AutoSize = true;
         _sensorsLayout.SetColumnSpan(_sensorNoteLabel, 2);
-        _sensorNoteLabel.Location = new Point(22, 393);
+        _sensorNoteLabel.Location = new Point(22, 398);
         _sensorNoteLabel.Margin = new Padding(5);
         _sensorNoteLabel.MaximumSize = new Size(831, 0);
         _sensorNoteLabel.Name = "_sensorNoteLabel";
@@ -948,10 +857,10 @@ partial class OptionsDialog
         // 
         _displayPage.AutoScroll = true;
         _displayPage.Controls.Add(_displayLayout);
-        _displayPage.Location = new Point(8, 51);
+        _displayPage.Location = new Point(8, 46);
         _displayPage.Margin = new Padding(7);
         _displayPage.Name = "_displayPage";
-        _displayPage.Size = new Size(1479, 923);
+        _displayPage.Size = new Size(1479, 986);
         _displayPage.TabIndex = 1;
         _displayPage.Text = "Display";
         _displayPage.UseVisualStyleBackColor = true;
@@ -981,7 +890,6 @@ partial class OptionsDialog
         _displayLayout.Controls.Add(_toolbarSizeLabel, 0, 7);
         _displayLayout.Controls.Add(_toolbarSizeComboBox, 1, 7);
         _displayLayout.Controls.Add(_numberPreviewLabel, 0, 8);
-        _displayLayout.Controls.Add(_speedometerOptions, 0, 9);
         _displayLayout.Controls.Add(_exceptionPopupLabel, 0, 10);
         _displayLayout.Controls.Add(_exceptionPopupUpDown, 1, 10);
         _displayLayout.Controls.Add(_forceObdGaugesCheckBox, 0, 11);
@@ -1006,7 +914,7 @@ partial class OptionsDialog
         _displayLayout.RowStyles.Add(new RowStyle());
         _displayLayout.RowStyles.Add(new RowStyle());
         _displayLayout.RowStyles.Add(new RowStyle());
-        _displayLayout.Size = new Size(1445, 1211);
+        _displayLayout.Size = new Size(1479, 789);
         _displayLayout.TabIndex = 0;
         // 
         // _accelerationDigitsLabel
@@ -1027,7 +935,7 @@ partial class OptionsDialog
         _accelerationDigitsUpDown.Margin = new Padding(7);
         _accelerationDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
         _accelerationDigitsUpDown.Name = "_accelerationDigitsUpDown";
-        _accelerationDigitsUpDown.Size = new Size(463, 43);
+        _accelerationDigitsUpDown.Size = new Size(480, 43);
         _accelerationDigitsUpDown.TabIndex = 1;
         _accelerationDigitsUpDown.ValueChanged += OnNumberFormatChanged;
         // 
@@ -1049,7 +957,7 @@ partial class OptionsDialog
         _gpsDigitsUpDown.Margin = new Padding(7);
         _gpsDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
         _gpsDigitsUpDown.Name = "_gpsDigitsUpDown";
-        _gpsDigitsUpDown.Size = new Size(463, 43);
+        _gpsDigitsUpDown.Size = new Size(480, 43);
         _gpsDigitsUpDown.TabIndex = 3;
         _gpsDigitsUpDown.ValueChanged += OnNumberFormatChanged;
         // 
@@ -1071,7 +979,7 @@ partial class OptionsDialog
         _speedDigitsUpDown.Margin = new Padding(7);
         _speedDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
         _speedDigitsUpDown.Name = "_speedDigitsUpDown";
-        _speedDigitsUpDown.Size = new Size(463, 43);
+        _speedDigitsUpDown.Size = new Size(480, 43);
         _speedDigitsUpDown.TabIndex = 5;
         _speedDigitsUpDown.ValueChanged += OnNumberFormatChanged;
         // 
@@ -1093,7 +1001,7 @@ partial class OptionsDialog
         _otherDigitsUpDown.Margin = new Padding(7);
         _otherDigitsUpDown.Maximum = new decimal(new int[] { 8, 0, 0, 0 });
         _otherDigitsUpDown.Name = "_otherDigitsUpDown";
-        _otherDigitsUpDown.Size = new Size(463, 43);
+        _otherDigitsUpDown.Size = new Size(480, 43);
         _otherDigitsUpDown.TabIndex = 7;
         _otherDigitsUpDown.ValueChanged += OnNumberFormatChanged;
         // 
@@ -1116,7 +1024,7 @@ partial class OptionsDialog
         _dampingUpDown.Margin = new Padding(7);
         _dampingUpDown.Maximum = new decimal(new int[] { 2000, 0, 0, 0 });
         _dampingUpDown.Name = "_dampingUpDown";
-        _dampingUpDown.Size = new Size(463, 43);
+        _dampingUpDown.Size = new Size(480, 43);
         _dampingUpDown.TabIndex = 9;
         // 
         // _gScaleLabel
@@ -1140,7 +1048,7 @@ partial class OptionsDialog
         _gScaleUpDown.Maximum = new decimal(new int[] { 10, 0, 0, 0 });
         _gScaleUpDown.Minimum = new decimal(new int[] { 25, 0, 0, 131072 });
         _gScaleUpDown.Name = "_gScaleUpDown";
-        _gScaleUpDown.Size = new Size(463, 43);
+        _gScaleUpDown.Size = new Size(480, 43);
         _gScaleUpDown.TabIndex = 11;
         _gScaleUpDown.Value = new decimal(new int[] { 25, 0, 0, 131072 });
         // 
@@ -1165,7 +1073,7 @@ partial class OptionsDialog
         _baseFontUpDown.Maximum = new decimal(new int[] { 36, 0, 0, 0 });
         _baseFontUpDown.Minimum = new decimal(new int[] { 8, 0, 0, 0 });
         _baseFontUpDown.Name = "_baseFontUpDown";
-        _baseFontUpDown.Size = new Size(463, 43);
+        _baseFontUpDown.Size = new Size(480, 43);
         _baseFontUpDown.TabIndex = 13;
         _baseFontUpDown.Value = new decimal(new int[] { 8, 0, 0, 0 });
         // 
@@ -1188,7 +1096,7 @@ partial class OptionsDialog
         _toolbarSizeComboBox.Location = new Point(480, 426);
         _toolbarSizeComboBox.Margin = new Padding(7);
         _toolbarSizeComboBox.Name = "_toolbarSizeComboBox";
-        _toolbarSizeComboBox.Size = new Size(463, 45);
+        _toolbarSizeComboBox.Size = new Size(480, 45);
         _toolbarSizeComboBox.TabIndex = 15;
         // 
         // _numberPreviewLabel
@@ -1199,25 +1107,15 @@ partial class OptionsDialog
         _numberPreviewLabel.Location = new Point(24, 503);
         _numberPreviewLabel.Margin = new Padding(7, 30, 7, 7);
         _numberPreviewLabel.Name = "_numberPreviewLabel";
-        _numberPreviewLabel.Size = new Size(919, 37);
+        _numberPreviewLabel.Size = new Size(936, 37);
         _numberPreviewLabel.TabIndex = 16;
         _numberPreviewLabel.Text = "Number format preview";
-        // 
-        // _speedometerOptions
-        // 
-        _speedometerOptions.AccessibleName = "Speedometer LED ring settings";
-        _speedometerOptions.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        _displayLayout.SetColumnSpan(_speedometerOptions, 3);
-        _speedometerOptions.Location = new Point(20, 550);
-        _speedometerOptions.Name = "_speedometerOptions";
-        _speedometerOptions.Size = new Size(1405, 416);
-        _speedometerOptions.TabIndex = 17;
         // 
         // _exceptionPopupLabel
         // 
         _exceptionPopupLabel.Anchor = AnchorStyles.Left;
         _exceptionPopupLabel.AutoSize = true;
-        _exceptionPopupLabel.Location = new Point(24, 979);
+        _exceptionPopupLabel.Location = new Point(24, 557);
         _exceptionPopupLabel.Margin = new Padding(7, 0, 7, 0);
         _exceptionPopupLabel.Name = "_exceptionPopupLabel";
         _exceptionPopupLabel.Size = new Size(442, 37);
@@ -1227,12 +1125,12 @@ partial class OptionsDialog
         // _exceptionPopupUpDown
         // 
         _exceptionPopupUpDown.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-        _exceptionPopupUpDown.Location = new Point(480, 976);
+        _exceptionPopupUpDown.Location = new Point(480, 554);
         _exceptionPopupUpDown.Margin = new Padding(7);
         _exceptionPopupUpDown.Maximum = new decimal(new int[] { 300, 0, 0, 0 });
         _exceptionPopupUpDown.Minimum = new decimal(new int[] { 1, 0, 0, 0 });
         _exceptionPopupUpDown.Name = "_exceptionPopupUpDown";
-        _exceptionPopupUpDown.Size = new Size(463, 43);
+        _exceptionPopupUpDown.Size = new Size(480, 43);
         _exceptionPopupUpDown.TabIndex = 20;
         _exceptionPopupUpDown.Value = new decimal(new int[] { 15, 0, 0, 0 });
         // 
@@ -1241,7 +1139,7 @@ partial class OptionsDialog
         _forceObdGaugesCheckBox.AccessibleDescription = "Keep OBD gauges visible even when no OBD adapter is available. Does not enable OBD acquisition.";
         _forceObdGaugesCheckBox.AutoSize = true;
         _displayLayout.SetColumnSpan(_forceObdGaugesCheckBox, 2);
-        _forceObdGaugesCheckBox.Location = new Point(24, 1033);
+        _forceObdGaugesCheckBox.Location = new Point(24, 611);
         _forceObdGaugesCheckBox.Margin = new Padding(7);
         _forceObdGaugesCheckBox.Name = "_forceObdGaugesCheckBox";
         _forceObdGaugesCheckBox.Size = new Size(308, 41);
@@ -1253,7 +1151,7 @@ partial class OptionsDialog
         _sphericalHorizonCheckBox.AccessibleDescription = "Show attitude and heading on one sphere, hide the compass, and give the map the full panel width.";
         _sphericalHorizonCheckBox.AutoSize = true;
         _displayLayout.SetColumnSpan(_sphericalHorizonCheckBox, 2);
-        _sphericalHorizonCheckBox.Location = new Point(24, 1088);
+        _sphericalHorizonCheckBox.Location = new Point(24, 666);
         _sphericalHorizonCheckBox.Margin = new Padding(7);
         _sphericalHorizonCheckBox.Name = "_sphericalHorizonCheckBox";
         _sphericalHorizonCheckBox.Size = new Size(254, 41);
@@ -1265,7 +1163,7 @@ partial class OptionsDialog
         _alwaysOnCheckBox.AccessibleDescription = "Disable the screensaver while Sensored is open. Full screen remains owned by the existing full-screen command.";
         _alwaysOnCheckBox.AutoSize = true;
         _displayLayout.SetColumnSpan(_alwaysOnCheckBox, 2);
-        _alwaysOnCheckBox.Location = new Point(24, 1143);
+        _alwaysOnCheckBox.Location = new Point(24, 721);
         _alwaysOnCheckBox.Margin = new Padding(7);
         _alwaysOnCheckBox.Name = "_alwaysOnCheckBox";
         _alwaysOnCheckBox.Size = new Size(282, 41);
@@ -1276,10 +1174,10 @@ partial class OptionsDialog
         // 
         _mapPage.AutoScroll = true;
         _mapPage.Controls.Add(_mapLayout);
-        _mapPage.Location = new Point(8, 51);
+        _mapPage.Location = new Point(8, 46);
         _mapPage.Margin = new Padding(7);
         _mapPage.Name = "_mapPage";
-        _mapPage.Size = new Size(1479, 932);
+        _mapPage.Size = new Size(1479, 986);
         _mapPage.TabIndex = 2;
         _mapPage.Text = "Map / route";
         _mapPage.UseVisualStyleBackColor = true;
@@ -1393,10 +1291,10 @@ partial class OptionsDialog
         // 
         _recordingPage.AutoScroll = true;
         _recordingPage.Controls.Add(_recordingLayout);
-        _recordingPage.Location = new Point(8, 51);
+        _recordingPage.Location = new Point(8, 46);
         _recordingPage.Margin = new Padding(7);
         _recordingPage.Name = "_recordingPage";
-        _recordingPage.Size = new Size(1479, 923);
+        _recordingPage.Size = new Size(1479, 986);
         _recordingPage.TabIndex = 3;
         _recordingPage.Text = "Recording";
         _recordingPage.UseVisualStyleBackColor = true;
@@ -1593,10 +1491,10 @@ partial class OptionsDialog
         // 
         _replayPage.AutoScroll = true;
         _replayPage.Controls.Add(_replayLayout);
-        _replayPage.Location = new Point(8, 51);
+        _replayPage.Location = new Point(8, 46);
         _replayPage.Margin = new Padding(7);
         _replayPage.Name = "_replayPage";
-        _replayPage.Size = new Size(1479, 932);
+        _replayPage.Size = new Size(1479, 986);
         _replayPage.TabIndex = 4;
         _replayPage.Text = "Replay";
         _replayPage.UseVisualStyleBackColor = true;
@@ -1718,6 +1616,19 @@ partial class OptionsDialog
         _cancelButton.Text = "Cancel";
         _cancelButton.UseVisualStyleBackColor = true;
         // 
+        // _carProfilesButton
+        // 
+        _carProfilesButton.AccessibleName = "Choose a car profile and OneDrive fuel data folder";
+        _carProfilesButton.Anchor = AnchorStyles.Left;
+        _carProfilesButton.AutoSize = true;
+        _carProfilesButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _carProfilesButton.Location = new Point(0, 0);
+        _carProfilesButton.Name = "_carProfilesButton";
+        _carProfilesButton.Size = new Size(75, 23);
+        _carProfilesButton.TabIndex = 0;
+        _carProfilesButton.Text = "Car profiles and shared fuel folder...";
+        _carProfilesButton.Click += OnCarProfilesClick;
+        // 
         // _bluetoothScanTimer
         // 
         _bluetoothScanTimer.Interval = 250;
@@ -1744,8 +1655,6 @@ partial class OptionsDialog
         Disposed += OnBluetoothOptionsDisposed;
         _rootLayout.ResumeLayout(false);
         _rootLayout.PerformLayout();
-        _sectionToolStrip.ResumeLayout(false);
-        _sectionToolStrip.PerformLayout();
         _tabControl.ResumeLayout(false);
         _sourcePage.ResumeLayout(false);
         _sourcePage.PerformLayout();

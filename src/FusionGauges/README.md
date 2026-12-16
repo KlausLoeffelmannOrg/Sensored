@@ -92,6 +92,41 @@ Two ten-second observations measured about **4.1 speed samples/s in mixed mode**
 and **7.9 samples/s in speed-only mode**, with about **120 ms** final request
 latency. These are short hardware observations, not a 20 Hz guarantee.
 
+### XTOOL Advancer AD20 investigation (2026-12-13)
+
+The paired BLE device **AD20-13303** (`41:3B:18:CA:39:A9`) is an XTOOL Advancer
+AD20. `inspect` found the standard **Nordic UART Service** (`6e400001-…`) with the
+NUS write characteristic `6e400002-…` and notify characteristic `6e400003-…`, plus
+a non-standard `6e400004-…` (write + notify). No RFCOMM service is exposed.
+
+The adapter connected reliably and accepted writes to `6e400002`, but returned
+**no bytes at all** to `\r`, `ATI\r` or `ATZ\r` (acknowledged and unacknowledged
+writes, MTU 23), with notifications enabled on both `6e400003` and `6e400004`
+and three-second waits per command. `probe` timed out with either notify
+channel. `6e400004` was never written, because its purpose is undocumented.
+
+**Second session, 2008 Mercedes CLK550 (W209).** The adapter advertised at
+−46 dBm with manufacturer ID `0x0A09` and data `413b18ca39a9 02010103` (its own
+MAC plus four unknown bytes). GAP Device Name is empty. Reading the CCCD of
+either `6e400003` or `6e400004` fails with *GATT Application-specific Error
+0x80*, although subscribing succeeds. A 15-second passive listen produced no
+notifications. `probe` again timed out. `elm327 --live` failed because WARP's
+production ELM327 path requires the FFF0 UART layout, which the AD20 lacks.
+A raw matrix of `\r`, `ATZ`, `ATI`, `AT@1`, `ATE0`, `ATSP0`, `0100`, `STI` and
+`ATRV`, each with `\r`, `\r\n` and `\n` terminators and both write modes
+(54 writes, 1.5 s wait each), was accepted and answered with **zero bytes**.
+
+**Conclusion.** The AD20 has no battery, so advertising proves it is powered by
+the OBD port. A genuine ELM327 answers `ATI` and `ATRV` whenever powered,
+independent of ignition, so adapter sleep is ruled out. This AD20 does **not**
+speak ELM327 over its BLE UART. The likely explanation is XTOOL's proprietary
+app protocol: the manual's product-code binding and the CCCD access error
+are consistent with that, though the framing is unknown. The AD20 is therefore
+**not** added to WARP's adapter catalog. With the user's approval, a single
+`ATI\r` was then written to `6e400004` (unacknowledged and acknowledged). Both
+writes were accepted with no reply on either notify channel, and the adapter
+stayed connected.
+
 ### BlueDriver live investigation (2026-11-27)
 
 The paired `BlueDriver-E1D8` was reachable over BLE on this machine. Its
@@ -391,8 +426,9 @@ At startup, discovery and connection run on a worker, using the existing WARP
 Discovery/reconnect has a ten-minute search window, with at most 20 seconds per
 discovery/connect attempt. Established connections survive the search deadline.
 The adapter choice is remembered after quitting. Changes apply after restarting the app,
-without interrupting the current connection or recording. AD20 uses standard ELM commands,
-not the OBDLink-specific `STDI` identity command. Its firmware must expose a supported
+without interrupting the current connection or recording. An AD20 would be driven with standard
+ELM commands, not the OBDLink-specific `STDI` identity command, but the tested AD20-13303 does
+not answer ELM commands at all (see *XTOOL Advancer AD20 investigation*). Its firmware must expose a supported
 diagnostic BLE UART and accept ELM commands; unsupported endpoints or identities are
 reported as connection errors rather than silently selecting another device.
 Only the selected already-paired adapter is used; there is no
