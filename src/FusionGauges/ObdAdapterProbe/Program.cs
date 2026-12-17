@@ -12,7 +12,7 @@ internal static class Program
         ObdAdapterProbe list [--nearby]
         ObdAdapterProbe inspect <exact-name-or-address>
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
-        ObdAdapterProbe bluedriver <exact-name-or-address> [--live]
+        ObdAdapterProbe bluedriver <exact-name-or-address> [--live] [--pair]
         ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only]
         ObdAdapterProbe info <exact-name>
 
@@ -30,6 +30,8 @@ internal static class Program
         bluedriver uses the community-documented XOR/credit protocol and sends only LMI;
         --live additionally sends the observed LM init sequence and read-only mode 01 PIDs,
         reporting advertised and sampled PID counts separately (ignition ON, parked).
+        bluedriver --pair first bonds the adapter with Windows (confirm-only, encrypted link);
+        BlueDriver-799A-style firmware rejects unencrypted reads with ATT error 0x0F.
         elm327 --live assesses the FFF0 UART using the production ELM327 library connection,
         standard adapter setup and read-only mode 01 polling; --speed-only measures speed cadence.
         Close other adapter apps first. Operate only while parked.
@@ -77,7 +79,11 @@ internal static class Program
                 Console.Error.WriteLine("Opening BLE address directly; bypassing device discovery.");
                 if (args[0] == "bluedriver")
                 {
-                    return await RunBlueDriverAsync(args[1], args.Length == 3, stop.Token);
+                    return await RunBlueDriverAsync(
+                        deviceIdOrAddress: args[1],
+                        live: args.Contains("--live"),
+                        pair: args.Contains("--pair"),
+                        token: stop.Token);
                 }
 
                 using BluetoothLEDevice opened = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
@@ -119,7 +125,11 @@ internal static class Program
                     throw new ArgumentException("BlueDriver uses Bluetooth LE; select its LowEnergy entry or BLE address.");
                 }
 
-                return await RunBlueDriverAsync(device.Id, args.Length == 3, stop.Token);
+                return await RunBlueDriverAsync(
+                    deviceIdOrAddress: device.Id,
+                    live: args.Contains("--live"),
+                    pair: args.Contains("--pair"),
+                    token: stop.Token);
             }
 
             if (args[0] == "elm327")
@@ -204,8 +214,17 @@ internal static class Program
         }
     }
 
-    private static async Task<int> RunBlueDriverAsync(string deviceIdOrAddress, bool live, CancellationToken token)
+    private static async Task<int> RunBlueDriverAsync(
+        string deviceIdOrAddress,
+        bool live,
+        bool pair,
+        CancellationToken token)
     {
+        if (pair)
+        {
+            await BlueDriverProbe.PairAsync(deviceIdOrAddress, Console.Error, token);
+        }
+
         Console.Error.WriteLine(live
             ? "BlueDriver live probe: LM init + read-only mode 01 PIDs. Parked, ignition ON."
             : "BlueDriver identity probe: sends only LMI.");
@@ -249,7 +268,12 @@ internal static class Program
         => args is ["list"] or ["list", "--nearby"]
             || (args is ["inspect", var selector] && !string.IsNullOrWhiteSpace(selector))
             || (args is ["info", var infoSelector] && !string.IsNullOrWhiteSpace(infoSelector))
-            || (args is ["bluedriver", _] or ["bluedriver", _, "--live"] && !string.IsNullOrWhiteSpace(args[1]))
+            || (args is ["bluedriver", _]
+                    or ["bluedriver", _, "--live"]
+                    or ["bluedriver", _, "--pair"]
+                    or ["bluedriver", _, "--live", "--pair"]
+                    or ["bluedriver", _, "--pair", "--live"]
+                && !string.IsNullOrWhiteSpace(args[1]))
             || (args is ["elm327", _, "--live"] or ["elm327", _, "--live", "--speed-only"]
                 && !string.IsNullOrWhiteSpace(args[1]))
             || (args is ["probe", var target, var service, var write, var notify]
