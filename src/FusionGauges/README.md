@@ -30,8 +30,10 @@ dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=fa
 dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- inspect "BlueDriver-E1D8"
 ```
 
-`list` enumerates paired devices; name selection requires an exact, unambiguous
-paired name. A BLE address from `list` can replace the name and bypass discovery.
+`list` enumerates paired devices. `list --nearby` watches for paired and unpaired
+BLE devices for 15 seconds without pairing. The `bluedriver` command also uses
+this scan for exact, unambiguous name selection. Other commands use paired
+names or a BLE address, which bypasses discovery.
 `inspect` reads uncached service metadata and prints JSON; it sends no adapter
 commands. Redirect stdout to a local file to retain the profile. Diagnostics go
 to stderr. Output includes Bluetooth identifiers; review before sharing.
@@ -190,8 +192,13 @@ rejecting `ATI` as unknown. The protocol:
   `ATRV`/`ATDP` return `NO DATA`.
 
 `ObdAdapterProbe bluedriver <name-or-BLE-address>` sends only `LMI`;
-`--live` adds the init sequence and two rounds of read-only requests for the
-three support bitmaps and all ten WARP PIDs. First live result on the GLE, parked
+`--live` adds the init sequence, walks the available Mode 01 support pages,
+samples the ten WARP PIDs twice, and queries advertised intake pressure,
+intake temperature, MAF, barometric pressure, oil temperature and fuel rate once.
+The advertised count excludes continuation bits and may undercount what the
+vehicle exposes, because BlueDriver does not identify the responding ECU.
+The sampled count includes only distinct PIDs that returned decodable values.
+First live result on the GLE, parked
 (2026-11-27 16:21 PST, exit 0, then still only `010D`/`010C`/`0105`/`0142`):
 
 | Item | Raw | Decoded |
@@ -234,6 +241,38 @@ Sources:
 The third-party [Skanyx compatibility assessment](https://skanyx.com/scanner-compatibility/bluedriver)
 also reports no documented/supported third-party app integration; BlueDriver
 publishes no vendor protocol specification.
+
+#### Ford F53 RV / BlueDriver-799A
+
+The Windows CLI discovered `BlueDriver-799A` as unpaired on 2026-12-16.
+Uncached GATT inspection and the named BlueDriver live probe both returned
+`Unreachable` before any commands were sent. This verifies discovery, not
+adapter compatibility or vehicle data. With the RV parked and ignition ON,
+close other scanner apps, reseat the dongle, and retry while it is awake:
+
+```powershell
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- list --nearby
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- inspect '<BLE-address>'
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- bluedriver BlueDriver-799A --live
+```
+
+In Sensored, choose **Options > Bluetooth > OBD2 adapter type > BlueDriver**
+and select the discovered dongle explicitly under **OBD2 device**. Automatic
+selection is paired-only. BlueDriver does not currently supply a VIN to Sensored;
+use **Options > Fuel > Car profiles and shared fuel folder** to enter Ford/F53
+and the chassis VIN if available. Do not reuse another vehicle's fuel profile.
+
+[ScanGauge's Ford tables](https://www.scangauge.com/support/x-gauge-commands/ford-lincoln-mercury/)
+document manufacturer-specific candidates such as transmission-fluid temperature,
+cylinder-head temperature, gear ratio, torque-converter slip and transmission
+output-shaft speed. Some require addressed Ford Mode 22 requests, and support
+varies by chassis year, powertrain and module. [BlueDriver's Ford enhanced code
+coverage](https://us.bluedriver.com/products/bluedriver-pro-scan-tool) does not
+establish that those live values are available through this unofficial,
+headerless Mode 01 integration. For a Ford-specific inventory, use
+[FORScan for Windows](https://forscan.org/download.html) with a supported
+adapter such as the USB vLinker FS, in read-only monitoring mode. No exact PID
+count or advantage over another dongle has been verified for this F53.
 
 ## Using the cockpit
 

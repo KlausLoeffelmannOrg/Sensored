@@ -66,6 +66,11 @@ internal sealed record DemoOptions
     /// <summary>Gets the explicitly chosen sensor, or null for automatic paired WT901 discovery.</summary>
     internal BluetoothDeviceInfo? BluetoothSensorDevice { get; init; }
 
+    /// <summary>
+    ///  Gets whether Bluetooth role selectors hide unnamed and GUID-only discoveries.
+    /// </summary>
+    internal bool HideUnnamedBluetoothDevices { get; init; }
+
     /// <summary>Gets whether OBD instruments remain visible without an adapter.</summary>
     internal bool ForceObdGaugesOn { get; init; }
 

@@ -66,34 +66,102 @@ internal sealed class BlueDriverResponseFramer
 internal static class BlueDriverPid
 {
     internal static readonly string[] LivePids =
-        ["0100", "0120", "0140", "010D", "010C", "014C", "0105", "012F", "0142", "0146", "0111", "0104", "015B"];
+        ["010D", "010C", "014C", "0105", "012F", "0142", "0146", "0111", "0104", "015B"];
+
+    internal static readonly string[] OptionalPids =
+        ["010B", "010F", "0110", "0133", "015C", "015E"];
 
     internal static string Describe(string pid, string response)
     {
-        string[] tokens = response.Split([' ', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-        byte[] data = [];
-        if (tokens.Length > 0 && tokens.All(t => t.Length == 2 && byte.TryParse(t,
-            NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _)))
-        {
-            data = tokens.Select(t => byte.Parse(t, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)).ToArray();
-        }
-
-        // Some firmware states echo the mode/PID (41 0D ..); strip it if present.
-        if (data.Length >= 3 && data[0] == 0x41
-            && data[1] == byte.Parse(pid.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture))
-        {
-            data = data[2..];
-        }
+        byte id = byte.Parse(pid.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+        int length = pid is "010C" or "0110" or "0142" or "015E" ? 2 : 1;
+        byte[]? data = ReadPayloads(id, length, response).FirstOrDefault();
 
         return (pid, data) switch
         {
-            ("010D", [var a, ..]) => $"{a} km/h",
-            ("010C", [var a, var b, ..]) => $"{((a << 8) | b) / 4.0:0.##} rpm",
-            ("0105", [var a, ..]) => $"{a - 40} °C coolant",
-            ("0142", [var a, var b, ..]) => $"{((a << 8) | b) / 1000.0:0.000} V module",
+            ("010D", [var a]) => $"{a} km/h",
+            ("010C", [var a, var b]) => $"{((a << 8) | b) / 4.0:0.##} rpm",
+            ("0105", [var a]) => $"{a - 40} °C coolant",
+            ("0142", [var a, var b]) => $"{((a << 8) | b) / 1000.0:0.000} V module",
+            ("0146", [var a]) => $"{a - 40} °C ambient",
+            ("010B" or "0133", [var a]) => $"{a} kPa",
+            ("010F" or "015C", [var a]) => $"{a - 40} °C",
+            ("0110", [var a, var b]) => $"{((a << 8) | b) / 100.0:0.##} g/s",
+            ("015E", [var a, var b]) => $"{((a << 8) | b) / 20.0:0.##} L/h",
+            ("0111" or "014C" or "012F" or "0104" or "015B", [var a]) => $"{a * 100.0 / 255.0:0.##}%",
             _ => $"undecoded: '{response}'"
         };
     }
+
+    /// <summary>
+    ///  Merges valid support replies without attributing them to individual ECUs.
+    /// </summary>
+    internal static byte[]? ReadSupportPage(byte page, string response)
+    {
+        List<byte> supported = [];
+        uint bitmap = 0;
+        bool received = false;
+        foreach (byte[] bytes in ReadPayloads(pid: page, length: 4, response: response))
+        {
+            bitmap |= System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(bytes);
+            received = true;
+        }
+
+        if (!received)
+        {
+            return null;
+        }
+
+        for (int bit = 0; bit < 32 && page + bit < byte.MaxValue; bit++)
+        {
+            if ((bitmap & (0x80000000u >> bit)) != 0)
+            {
+                supported.Add((byte)(page + bit + 1));
+            }
+        }
+
+        return [.. supported];
+    }
+
+    private static IEnumerable<byte[]> ReadPayloads(byte pid, int length, string response)
+    {
+        foreach (string line in response.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string hex = line.Replace(" ", "").Replace("\t", "");
+            if (hex.Equals($"01{pid:X2}", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (hex.Length == (length + 2) * 2
+                && hex.StartsWith($"41{pid:X2}", StringComparison.OrdinalIgnoreCase))
+            {
+                hex = hex[4..];
+            }
+
+            if (hex.Length == length * 2
+                && hex.All(char.IsAsciiHexDigit))
+            {
+                yield return Convert.FromHexString(hex);
+            }
+        }
+    }
+}
+
+internal sealed record BlueDriverSupportPage(string Pid, string Raw, string[]? AdvertisedPids);
+
+internal sealed record BlueDriverReading(string Pid, string Raw, string Value);
+
+internal sealed record BlueDriverAssessment(
+    string Identity,
+    string? ObdProtocol,
+    BlueDriverSupportPage[] SupportPages,
+    BlueDriverReading[] Readings,
+    int? AdvertisedMode01PidCount,
+    int RespondingSamplePidCount)
+{
+    public bool ProtocolDecoded => true;
+    public bool VehicleTelemetryVerified => RespondingSamplePidCount > 0;
 }
 
 internal static class BlueDriverProbe
@@ -105,13 +173,15 @@ internal static class BlueDriverProbe
     // Documented official-app init order; standard AT commands after it reportedly break the firmware state.
     internal static readonly string[] InitSequence = ["LMD", "LML0", "LMI", "LMD", "LMDP", "LMI", "LMX1", "LMX0"];
 
-    internal static async Task<object> RunAsync(string deviceId, bool live, TextWriter log,
+    internal static async Task<BlueDriverAssessment> RunAsync(string deviceIdOrAddress, bool live, TextWriter log,
         CancellationToken cancellationToken)
     {
         using CancellationTokenSource connection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         connection.CancelAfter(TimeSpan.FromSeconds(15));
-        using BluetoothLEDevice device = await BluetoothLEDevice.FromIdAsync(deviceId).AsTask(connection.Token)
-            ?? throw new InvalidOperationException("BlueDriver could not be opened.");
+        using BluetoothLEDevice device = (await (Program.TryParseAddress(deviceIdOrAddress, out ulong address)
+            ? BluetoothLEDevice.FromBluetoothAddressAsync(address)
+            : BluetoothLEDevice.FromIdAsync(deviceIdOrAddress)).AsTask(connection.Token))
+            ?? throw new InvalidOperationException($"BLE device '{deviceIdOrAddress}' could not be opened.");
         GattDeviceServicesResult services = await device.GetGattServicesForUuidAsync(BgxIdentityProbe.ServiceUuid,
             BluetoothCacheMode.Uncached).AsTask(connection.Token);
         Check(services.Status, "Opening BGX streaming service");
@@ -229,7 +299,8 @@ internal static class BlueDriverProbe
 
             if (!live)
             {
-                return new { Identity = identity, ProtocolDecoded = true, VehicleTelemetryVerified = false };
+                return new(identity, ObdProtocol: null, SupportPages: [], Readings: [],
+                    AdvertisedMode01PidCount: null, RespondingSamplePidCount: 0);
             }
 
             Dictionary<string, string> init = [];
@@ -238,23 +309,53 @@ internal static class BlueDriverProbe
                 init[command] = await SendAsync(command);
             }
 
-            List<(string Pid, string Raw, string Value)> readings = [];
+            List<BlueDriverSupportPage> pages = [];
+            HashSet<string> advertisedPids = new(StringComparer.Ordinal);
+            int? advertisedCount = null;
+            for (int page = 0; page <= 0xE0; page += 0x20)
+            {
+                string pid = $"01{page:X2}";
+                string raw = await SendAsync(pid);
+                byte[]? supported = BlueDriverPid.ReadSupportPage((byte)page, raw);
+                if (supported is null)
+                {
+                    pages.Add(new(pid, raw, AdvertisedPids: null));
+                    break;
+                }
+
+                string[] advertised = [.. supported.Where(id => id % 32 != 0).Select(id => $"{id:X2}")];
+                pages.Add(new(pid, raw, advertised));
+                advertisedPids.UnionWith(advertised);
+                advertisedCount = advertisedPids.Count;
+                if (page == 0xE0 || !supported.Contains((byte)(page + 32)))
+                {
+                    break;
+                }
+            }
+
+            List<BlueDriverReading> readings = [];
             for (int round = 0; round < 2; round++)
             {
                 foreach (string pid in BlueDriverPid.LivePids)
                 {
                     string response = await SendAsync(pid);
-                    readings.Add((pid, response, BlueDriverPid.Describe(pid, response)));
+                    readings.Add(new(pid, response, BlueDriverPid.Describe(pid, response)));
                 }
             }
 
-            return new
+            foreach (string pid in BlueDriverPid.OptionalPids.Where(pid => advertisedPids.Contains(pid[2..])))
             {
-                Identity = identity,
-                ObdProtocol = init["LMDP"],
-                Readings = readings.Select(r => new { r.Pid, r.Raw, r.Value }).ToArray(),
-                VehicleTelemetryVerified = readings.Any(r => !r.Value.StartsWith("undecoded", StringComparison.Ordinal))
-            };
+                string response = await SendAsync(pid);
+                readings.Add(new(pid, response, BlueDriverPid.Describe(pid, response)));
+            }
+
+            int responding = readings
+                .Where(reading => !reading.Value.StartsWith("undecoded", StringComparison.Ordinal))
+                .Select(reading => reading.Pid)
+                .Distinct()
+                .Count();
+
+            return new(identity, init["LMDP"], [.. pages], [.. readings], advertisedCount, responding);
         }
         finally
         {

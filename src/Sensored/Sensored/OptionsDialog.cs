@@ -641,6 +641,7 @@ internal sealed partial class OptionsDialog : Form
             ObdAdapter = (ObdAdapterKind)_obdAdapterComboBox.SelectedItem!,
             ObdDevice = _selectedObdDevice,
             BluetoothSensorDevice = _selectedSensorDevice,
+            HideUnnamedBluetoothDevices = _hideUnnamedBluetoothDevicesCheckBox.Checked,
             ExceptionPopupSeconds = (int)_exceptionPopupUpDown.Value,
             ForceObdGaugesOn = _forceObdGaugesCheckBox.Checked,
             UseSphericalHorizon = _sphericalHorizonCheckBox.Checked,
@@ -729,11 +730,6 @@ internal sealed partial class OptionsDialog : Form
             + $"GPS {ReadingFormats.Preview(formats.Gps, 48.137154d)}    "
             + $"Speed {ReadingFormats.Preview(formats.Speed, 123.456789d)} km/h    "
             + $"Other {ReadingFormats.Preview(formats.Rest, 12.345678d)}";
-    }
-
-    private void OnBluetoothDeviceSelectionChanged(object sender, EventArgs e)
-    {
-
     }
 
     /// <summary>

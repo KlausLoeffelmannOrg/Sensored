@@ -9,7 +9,7 @@ namespace ObdAdapterProbe;
 internal static class Program
 {
     private const string Usage = """
-        ObdAdapterProbe list
+        ObdAdapterProbe list [--nearby]
         ObdAdapterProbe inspect <exact-name-or-address>
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
         ObdAdapterProbe bluedriver <exact-name-or-address> [--live]
@@ -23,11 +23,13 @@ internal static class Program
         probe subscribes to the explicitly selected endpoints and sends only ATI\r.
         Use probe ONLY on confirmed diagnostic UART endpoints, never firmware-update services.
         A Bluetooth connection or ELM identity does not establish vehicle telemetry support.
-        Address selectors use BLE directly, bypassing discovery. Name selectors and list
-        use paired devices. BGX probes read bus mode and use legacy acknowledged writes.
+        Address selectors use BLE directly, bypassing discovery. list --nearby and
+        bluedriver name selection watch paired and unpaired BLE devices for 15 seconds
+        without pairing. Other name selectors and plain list use paired devices.
+        BGX probes read bus mode and use legacy acknowledged writes.
         bluedriver uses the community-documented XOR/credit protocol and sends only LMI;
-        --live additionally sends the official-app LM init sequence and read-only mode 01 PIDs
-        (ignition/ACC on, parked).
+        --live additionally sends the observed LM init sequence and read-only mode 01 PIDs,
+        reporting advertised and sampled PID counts separately (ignition ON, parked).
         elm327 --live assesses the FFF0 UART using the production ELM327 library connection,
         standard adapter setup and read-only mode 01 polling; --speed-only measures speed cadence.
         Close other adapter apps first. Operate only while parked.
@@ -53,7 +55,13 @@ internal static class Program
             return 2;
         }
 
-        using CancellationTokenSource stop = new(TimeSpan.FromSeconds(args[0] == "info" ? 240 : 60));
+        int timeoutSeconds = args[0] switch
+        {
+            "info" => 240,
+            "bluedriver" => 90,
+            _ => 60
+        };
+        using CancellationTokenSource stop = new(TimeSpan.FromSeconds(timeoutSeconds));
         ConsoleCancelEventHandler cancel = (_, e) =>
         {
             e.Cancel = true;
@@ -64,9 +72,14 @@ internal static class Program
         try
         {
             BluetoothDeviceInfo device;
-            if (args.Length > 1 && TryParseAddress(args[1], out ulong address))
+            if (args[0] != "list" && TryParseAddress(args[1], out ulong address))
             {
                 Console.Error.WriteLine("Opening BLE address directly; bypassing device discovery.");
+                if (args[0] == "bluedriver")
+                {
+                    return await RunBlueDriverAsync(args[1], args.Length == 3, stop.Token);
+                }
+
                 using BluetoothLEDevice opened = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
                     .AsTask(stop.Token)
                     ?? throw new InvalidOperationException($"BLE device '{args[1]}' could not be opened.");
@@ -75,15 +88,21 @@ internal static class Program
             }
             else
             {
-                Console.Error.WriteLine("Discovering paired devices.");
                 BluetoothDeviceScanner scanner = new();
-                IReadOnlyList<BluetoothDeviceInfo> devices = await scanner.ScanAsync(
-                    new()
-                    {
-                        IncludeUnpaired = false,
-                        IncludeClassic = args[0] is "list" or "inspect" or "info",
-                        IncludeAdvertisements = false
-                    }, stop.Token);
+                bool nearby = args[0] == "bluedriver" || args is ["list", "--nearby"];
+                Console.Error.WriteLine(nearby
+                    ? "Watching paired and unpaired BLE devices for 15 seconds; no pairing requested."
+                    : "Discovering paired devices.");
+                IReadOnlyList<BluetoothDeviceInfo> devices = nearby
+                    ? await WatchNearbyAsync(scanner, stop.Token)
+                    : await scanner.ScanAsync(
+                        new()
+                        {
+                            IncludeUnpaired = false,
+                            IncludeClassic = args[0] is "list" or "inspect" or "info",
+                            IncludeAdvertisements = false
+                        },
+                        stop.Token);
                 if (args[0] == "list")
                 {
                     Console.WriteLine(JsonSerializer.Serialize(devices, s_jsonOptions));
@@ -100,13 +119,7 @@ internal static class Program
                     throw new ArgumentException("BlueDriver uses Bluetooth LE; select its LowEnergy entry or BLE address.");
                 }
 
-                bool live = args is [_, _, "--live"];
-                Console.Error.WriteLine(live
-                    ? "BlueDriver live probe: LM init + read-only mode 01 PIDs. Parked, ignition/ACC on."
-                    : "BlueDriver identity probe: sends only LMI.");
-                object result = await BlueDriverProbe.RunAsync(device.Id, live, Console.Error, stop.Token);
-                Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
-                return 0;
+                return await RunBlueDriverAsync(device.Id, args.Length == 3, stop.Token);
             }
 
             if (args[0] == "elm327")
@@ -191,8 +204,49 @@ internal static class Program
         }
     }
 
+    private static async Task<int> RunBlueDriverAsync(string deviceIdOrAddress, bool live, CancellationToken token)
+    {
+        Console.Error.WriteLine(live
+            ? "BlueDriver live probe: LM init + read-only mode 01 PIDs. Parked, ignition ON."
+            : "BlueDriver identity probe: sends only LMI.");
+        BlueDriverAssessment result = await BlueDriverProbe.RunAsync(deviceIdOrAddress, live, Console.Error, token);
+        Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
+
+        if (live && !result.VehicleTelemetryVerified)
+        {
+            Console.Error.WriteLine("The adapter responded, but no sampled vehicle PID returned valid data.");
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private static async Task<IReadOnlyList<BluetoothDeviceInfo>> WatchNearbyAsync(
+        IBluetoothDeviceScanner scanner,
+        CancellationToken token)
+    {
+        using CancellationTokenSource scan = CancellationTokenSource.CreateLinkedTokenSource(token);
+        scan.CancelAfter(TimeSpan.FromSeconds(15));
+        Dictionary<string, BluetoothDeviceInfo> devices = new(StringComparer.OrdinalIgnoreCase);
+
+        try
+        {
+            await foreach (BluetoothDeviceInfo device in scanner.WatchAsync(new() { IncludeClassic = false }, scan.Token))
+            {
+                string key = string.IsNullOrEmpty(device.Address) ? device.Id : device.Address;
+                devices[key] = device;
+            }
+        }
+        catch (OperationCanceledException) when (scan.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            // The scan window has ended; report the devices observed so far.
+        }
+
+        return [.. devices.Values.OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
     internal static bool ValidArguments(string[] args)
-        => args is ["list"]
+        => args is ["list"] or ["list", "--nearby"]
             || (args is ["inspect", var selector] && !string.IsNullOrWhiteSpace(selector))
             || (args is ["info", var infoSelector] && !string.IsNullOrWhiteSpace(infoSelector))
             || (args is ["bluedriver", _] or ["bluedriver", _, "--live"] && !string.IsNullOrWhiteSpace(args[1]))
@@ -220,7 +274,8 @@ internal static class Program
         return matches.Length switch
         {
             1 => matches[0],
-            0 => throw new InvalidOperationException($"Device '{selector}' was not discovered. Run list with the adapter powered."),
+            0 => throw new InvalidOperationException(
+                $"Device '{selector}' was not discovered. Run list --nearby with the adapter powered."),
             _ => throw new InvalidOperationException($"Device name '{selector}' is ambiguous. Use its address from list.")
         };
     }

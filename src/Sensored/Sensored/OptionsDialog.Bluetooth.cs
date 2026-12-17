@@ -24,7 +24,16 @@ internal sealed partial class OptionsDialog
     {
         _selectedObdDevice = _options.ObdDevice;
         _selectedSensorDevice = _options.BluetoothSensorDevice;
+        _hideUnnamedBluetoothDevicesCheckBox.Checked = _options.HideUnnamedBluetoothDevices;
         RefreshBluetoothChoices();
+    }
+
+    private void OnBluetoothDeviceFilterChanged(object? sender, EventArgs e)
+    {
+        if (!_loadingOptions)
+        {
+            RefreshBluetoothChoices();
+        }
     }
 
     private void OnBluetoothSectionClick(object? sender, EventArgs e)
@@ -159,36 +168,51 @@ internal sealed partial class OptionsDialog
     private void RefreshBluetoothChoice(ComboBox comboBox, BluetoothDeviceInfo? selected)
     {
         Dictionary<string, BluetoothDeviceInfo> choices = new(_discoveredDevices, StringComparer.OrdinalIgnoreCase);
-        if (selected is not null)
+        string? selectedKey = selected is null ? null : BluetoothDeviceKey(selected);
+        if (selected is not null && selectedKey is not null)
         {
-            choices.TryAdd(BluetoothDeviceKey(selected), selected);
+            choices.TryAdd(selectedKey, selected);
         }
 
         DeviceChoice[] items =
         [
             new("Automatic (paired compatible devices)", null),
             .. choices.Values
+                .Where(device => !_hideUnnamedBluetoothDevicesCheckBox.Checked
+                    || StringComparer.OrdinalIgnoreCase.Equals(BluetoothDeviceKey(device), selectedKey)
+                    || (!string.IsNullOrWhiteSpace(device.Name) && !Guid.TryParse(device.Name, out _)))
                 .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(device => device.Address, StringComparer.OrdinalIgnoreCase)
                 .Select(device => new DeviceChoice(
-                    $"{device.Name} | {device.Address} | {device.Kind} | "
+                    $"{(string.IsNullOrWhiteSpace(device.Name) ? "(unnamed device)" : device.Name)}"
+                    + $" | {device.Address} | {device.Kind} | "
                     + (_discoveredDevices.ContainsKey(BluetoothDeviceKey(device))
                         ? device.IsPaired ? "paired" : "unpaired"
                         : "saved; not seen this scan"), device))
         ];
 
         comboBox.DisplayMember = nameof(DeviceChoice.Caption);
-        comboBox.DataSource = items;
-        comboBox.SelectedItem = selected is null ? items[0]
-            : items.First(item => item.Device is { } device
-                && string.Equals(BluetoothDeviceKey(device), BluetoothDeviceKey(selected), StringComparison.OrdinalIgnoreCase));
+        comboBox.Items.Clear();
+        comboBox.Items.AddRange(items);
+        comboBox.SelectedIndex = selectedKey is null
+            ? 0
+            : Array.FindIndex(items, item => item.Device is { } device
+                && StringComparer.OrdinalIgnoreCase.Equals(BluetoothDeviceKey(device), selectedKey));
     }
 
     private void OnBluetoothDeviceSelectionChanged(object? sender, EventArgs e)
     {
-        if (!_updatingDeviceChoices)
+        if (_updatingDeviceChoices)
+        {
+            return;
+        }
+
+        if (ReferenceEquals(sender, _obdDeviceComboBox))
         {
             _selectedObdDevice = (_obdDeviceComboBox.SelectedItem as DeviceChoice)?.Device;
+        }
+        else if (ReferenceEquals(sender, _sensorDeviceComboBox))
+        {
             _selectedSensorDevice = (_sensorDeviceComboBox.SelectedItem as DeviceChoice)?.Device;
         }
     }

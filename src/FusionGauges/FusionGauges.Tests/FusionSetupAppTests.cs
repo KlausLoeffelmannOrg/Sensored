@@ -346,6 +346,48 @@ public sealed class FusionSetupAppTests
             }
         });
 
+    [Fact]
+    public async Task BluetoothFilterHidesUnnamedChoicesWithoutDiscardingTheSavedAdapter()
+        => await RunStaAsync(() =>
+        {
+            BluetoothDeviceInfo adapter = new("guid-name", Guid.NewGuid().ToString("D"), "00:11:22:33:44:55",
+                BluetoothDeviceKind.LowEnergy, false, -60, []);
+            DemoOptions options = DemoOptions.Default with
+            {
+                ObdDevice = adapter,
+                ObdAdapter = ObdAdapterKind.BlueDriver,
+                HideUnnamedBluetoothDevices = true
+            };
+            using Sensored.OptionsDialog dialog = new(options, bluetoothScanner: new OptionsBluetoothScanner());
+            Invoke(dialog, "ObserveBluetoothDevice", adapter);
+            Invoke(dialog, "ObserveBluetoothDevice", adapter with { Id = "blank", Name = "", Address = "00:11:22:33:44:66" });
+            Invoke(dialog, "ObserveBluetoothDevice", adapter with
+            {
+                Id = "named",
+                Name = "BlueDriver-799A",
+                Address = "00:11:22:33:44:77"
+            });
+
+            ComboBox obd = Field<ComboBox>(dialog, "_obdDeviceComboBox");
+            ComboBox sensor = Field<ComboBox>(dialog, "_sensorDeviceComboBox");
+            CheckBox filter = Field<CheckBox>(dialog, "_hideUnnamedBluetoothDevicesCheckBox");
+            Assert.Contains(adapter.Name, obd.Text);
+            Assert.Equal(3, obd.Items.Count);
+            Assert.Equal(2, sensor.Items.Count);
+            Assert.Contains("BlueDriver-799A", sensor.GetItemText(sensor.Items[1]));
+            Assert.Equal(3, Field<ListView>(dialog, "_bluetoothDevices").Items.Count);
+
+            filter.Checked = false;
+            Assert.Equal(4, sensor.Items.Count);
+            Assert.True(dialog.Options.HideUnnamedBluetoothDevices);
+            Invoke(dialog, "OnAcceptClick", null!, EventArgs.Empty);
+            Assert.False(dialog.Options.HideUnnamedBluetoothDevices);
+            Assert.Equal(adapter, dialog.Options.ObdDevice);
+            Assert.Equal(ObdAdapterKind.BlueDriver, dialog.Options.ObdAdapter);
+
+            return Task.CompletedTask;
+        });
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
