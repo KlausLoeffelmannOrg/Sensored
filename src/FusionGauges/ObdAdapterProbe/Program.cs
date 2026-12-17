@@ -12,7 +12,8 @@ internal static class Program
         ObdAdapterProbe list [--nearby]
         ObdAdapterProbe inspect <exact-name-or-address>
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
-        ObdAdapterProbe bluedriver <exact-name-or-address> [--live] [--pair]
+        ObdAdapterProbe bluedriver <exact-name-or-address> [--live] [--pair] [--query <requests>]
+        ObdAdapterProbe bluedriver <exact-name-or-address> --session <seconds>
         ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only]
         ObdAdapterProbe info <exact-name>
 
@@ -32,6 +33,11 @@ internal static class Program
         reporting advertised and sampled PID counts separately (ignition ON, parked).
         bluedriver --pair first bonds the adapter with Windows (confirm-only, encrypted link);
         BlueDriver-799A-style firmware rejects unencrypted reads with ATT error 0x0F.
+        bluedriver --query sends a comma-separated list of read-only requests after LM init:
+        mode 01xx / 09xx PIDs and mode 22xxxx ReadDataByIdentifier (e.g. 0902,221E1C).
+        Any other service is rejected; nothing is written, cleared or actuated.
+        bluedriver --session runs the production ObdLinkConnection (as Sensored does) for 5-240 s
+        and logs timestamped raw traffic, connection transitions and faults.
         elm327 --live assesses the FFF0 UART using the production ELM327 library connection,
         standard adapter setup and read-only mode 01 polling; --speed-only measures speed cadence.
         Close other adapter apps first. Operate only while parked.
@@ -60,7 +66,7 @@ internal static class Program
         int timeoutSeconds = args[0] switch
         {
             "info" => 240,
-            "bluedriver" => 90,
+            "bluedriver" => 300,
             _ => 60
         };
         using CancellationTokenSource stop = new(TimeSpan.FromSeconds(timeoutSeconds));
@@ -79,10 +85,22 @@ internal static class Program
                 Console.Error.WriteLine("Opening BLE address directly; bypassing device discovery.");
                 if (args[0] == "bluedriver")
                 {
+                    if (ReadSessionSeconds(args) is int sessionSeconds)
+                    {
+                        using BluetoothLEDevice sessionDevice = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
+                            .AsTask(stop.Token)
+                            ?? throw new InvalidOperationException($"BLE device '{args[1]}' could not be opened.");
+                        BluetoothDeviceInfo sessionInfo = new(sessionDevice.DeviceId, sessionDevice.Name, args[1],
+                            BluetoothDeviceKind.LowEnergy, sessionDevice.DeviceInformation.Pairing.IsPaired, null, []);
+
+                        return await RunBlueDriverSessionAsync(sessionInfo, sessionSeconds, stop.Token);
+                    }
+
                     return await RunBlueDriverAsync(
                         deviceIdOrAddress: args[1],
                         live: args.Contains("--live"),
                         pair: args.Contains("--pair"),
+                        queries: ReadQueries(args),
                         token: stop.Token);
                 }
 
@@ -125,10 +143,16 @@ internal static class Program
                     throw new ArgumentException("BlueDriver uses Bluetooth LE; select its LowEnergy entry or BLE address.");
                 }
 
+                if (ReadSessionSeconds(args) is int sessionSeconds)
+                {
+                    return await RunBlueDriverSessionAsync(device, sessionSeconds, stop.Token);
+                }
+
                 return await RunBlueDriverAsync(
                     deviceIdOrAddress: device.Id,
                     live: args.Contains("--live"),
                     pair: args.Contains("--pair"),
+                    queries: ReadQueries(args),
                     token: stop.Token);
             }
 
@@ -214,10 +238,30 @@ internal static class Program
         }
     }
 
+    private static async Task<int> RunBlueDriverSessionAsync(
+        BluetoothDeviceInfo device,
+        int seconds,
+        CancellationToken token)
+    {
+        Console.Error.WriteLine(
+            $"BlueDriver production session: ObdLinkConnection for {seconds} s, read-only Mode 01 polling.");
+        BlueDriverSessionAssessment result = await BlueDriverSessionProbe.RunAsync(
+            device: device,
+            duration: TimeSpan.FromSeconds(seconds),
+            log: Console.Error,
+            cancellationToken: token);
+        Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
+
+        return result.Connects > 0 && result.Disconnects <= 1
+            ? 0
+            : 1;
+    }
+
     private static async Task<int> RunBlueDriverAsync(
         string deviceIdOrAddress,
         bool live,
         bool pair,
+        IReadOnlyList<string> queries,
         CancellationToken token)
     {
         if (pair)
@@ -225,10 +269,15 @@ internal static class Program
             await BlueDriverProbe.PairAsync(deviceIdOrAddress, Console.Error, token);
         }
 
-        Console.Error.WriteLine(live
-            ? "BlueDriver live probe: LM init + read-only mode 01 PIDs. Parked, ignition ON."
+        Console.Error.WriteLine(live || queries.Count > 0
+            ? "BlueDriver live probe: LM init + read-only requests. Parked, ignition ON."
             : "BlueDriver identity probe: sends only LMI.");
-        BlueDriverAssessment result = await BlueDriverProbe.RunAsync(deviceIdOrAddress, live, Console.Error, token);
+        BlueDriverAssessment result = await BlueDriverProbe.RunAsync(
+            deviceIdOrAddress: deviceIdOrAddress,
+            live: live,
+            queries: queries,
+            log: Console.Error,
+            cancellationToken: token);
         Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
 
         if (live && !result.VehicleTelemetryVerified)
@@ -268,12 +317,7 @@ internal static class Program
         => args is ["list"] or ["list", "--nearby"]
             || (args is ["inspect", var selector] && !string.IsNullOrWhiteSpace(selector))
             || (args is ["info", var infoSelector] && !string.IsNullOrWhiteSpace(infoSelector))
-            || (args is ["bluedriver", _]
-                    or ["bluedriver", _, "--live"]
-                    or ["bluedriver", _, "--pair"]
-                    or ["bluedriver", _, "--live", "--pair"]
-                    or ["bluedriver", _, "--pair", "--live"]
-                && !string.IsNullOrWhiteSpace(args[1]))
+            || IsBlueDriverArguments(args)
             || (args is ["elm327", _, "--live"] or ["elm327", _, "--live", "--speed-only"]
                 && !string.IsNullOrWhiteSpace(args[1]))
             || (args is ["probe", var target, var service, var write, var notify]
@@ -281,6 +325,79 @@ internal static class Program
                 && Guid.TryParse(service, out Guid s) && s != Guid.Empty
                 && Guid.TryParse(write, out Guid w) && w != Guid.Empty
                 && Guid.TryParse(notify, out Guid n) && n != Guid.Empty);
+
+    /// <summary>
+    ///  Accepts <c>bluedriver &lt;selector&gt;</c> followed by any distinct combination of
+    ///  <c>--live</c>, <c>--pair</c> and <c>--query &lt;comma-separated read-only requests&gt;</c>.
+    /// </summary>
+    private static bool IsBlueDriverArguments(string[] args)
+    {
+        if (args is not ["bluedriver", var selector, ..] || string.IsNullOrWhiteSpace(selector))
+        {
+            return false;
+        }
+
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        for (int i = 2; i < args.Length; i++)
+        {
+            if (!seen.Add(args[i]))
+            {
+                return false;
+            }
+
+            if (args[i] == "--session")
+            {
+                if (i + 1 >= args.Length
+                    || !int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out int seconds)
+                    || seconds is < 5 or > 240)
+                {
+                    return false;
+                }
+            }
+            else if (args[i] == "--query")
+            {
+                if (i + 1 >= args.Length)
+                {
+                    return false;
+                }
+
+                string[] queries = SplitQueries(args[++i]);
+                if (queries.Length == 0 || !queries.All(BlueDriverProbe.IsReadOnlyQuery))
+                {
+                    return false;
+                }
+            }
+            else if (args[i] is not ("--live" or "--pair"))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int? ReadSessionSeconds(string[] args)
+    {
+        int index = Array.IndexOf(args, "--session");
+
+        return index < 0
+            ? null
+            : int.Parse(args[index + 1], CultureInfo.InvariantCulture);
+    }
+
+    private static string[] ReadQueries(string[] args)
+    {
+        int index = Array.IndexOf(args, "--query");
+
+        return index < 0
+            ? []
+            : SplitQueries(args[index + 1]);
+    }
+
+    private static string[] SplitQueries(string text)
+        => [.. text
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(query => query.ToUpperInvariant())];
 
     internal static bool TryParseAddress(string text, out ulong address)
     {

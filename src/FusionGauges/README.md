@@ -265,8 +265,27 @@ dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=fa
 ```
 
 `--pair` requests confirm-only Windows pairing with an encrypted link and prints
-the pairing status. Sensored use of the 799A remains untested even if a bond
-succeeds.
+the pairing status.
+
+On 2026-12-16 the 799A paired within the ~60-second window after re-plugging.
+Afterwards `--live` read 41 advertised Mode 01 PIDs from the F53 (CAN 11-bit
+500k, OBD protocol 6); fuel rate (015E) and oil temperature (015C) are not
+supported, MAF (0110) is. Two further read-only probe modes exist for this
+vehicle:
+
+```powershell
+# Ford Mode 22 candidates and VIN; only 01xx, 09xx and 22xxxx requests are accepted.
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- bluedriver 90:1F:09:B0:79:9A --query 0902,221E1C,225A12,221E12,220334
+# Production ObdLinkConnection (as Sensored uses it) with timestamped traffic,
+# connection transitions and faults, to diagnose reconnect cycles.
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- bluedriver 90:1F:09:B0:79:9A --session 90
+```
+
+Ford DID candidates come from OBDb's Ford E-Series captures (same gas PCM family,
+6R140 inside the PCM; `221E1C` transmission fluid temperature = signed16/16 °C,
+`221E12` gear, `220334` cylinder head temperature = signed16/64 °C), an F53
+6R140 report of `225A12` gear and an F53 7.3L report of `220415` oil pressure.
+They are unverified on this F53 until a `--query` run answers them.
 
 In Sensored, choose **Options > Bluetooth > OBD2 adapter type > BlueDriver**
 and select the discovered dongle explicitly under **OBD2 device**. Automatic
