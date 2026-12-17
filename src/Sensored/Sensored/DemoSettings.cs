@@ -13,6 +13,8 @@ internal static class DemoSettings
 {
     internal const string DampingMillisecondsKey = "Display.DampingMilliseconds";
     internal const string AccelerationDampingKey = "Display.SpeedometerAccelerationDamping";
+    internal const string ObdSpeedDampingKey = "Display.ObdSpeedDampingMilliseconds";
+    internal const string ObdSpeedBridgeKey = "Display.ObdSpeedBridgeSeconds";
     internal const string GScaleKey = "Display.GScale";
     internal const string BaseFontPointSizeKey = "Display.BaseFontPointSize";
     internal const string SourceKindKey = "Source.Kind";
@@ -170,6 +172,10 @@ internal static class DemoSettings
         {
             DampingMilliseconds = damping,
             AccelerationDamping = accelerationDamping,
+            ObdSpeedDampingMilliseconds = Math.Clamp(
+                settings.Get(ObdSpeedDampingKey, options.ObdSpeedDampingMilliseconds), 0, 2000),
+            ObdSpeedBridgeSeconds = Math.Clamp(
+                settings.Get(ObdSpeedBridgeKey, options.ObdSpeedBridgeSeconds), 0, 30),
             GScale = gScale,
             BaseFontPointSize = fontSize,
             SourceKind = sourceKind,
@@ -245,6 +251,8 @@ internal static class DemoSettings
 
         settings.Set(DampingMillisecondsKey, options.DampingMilliseconds);
         settings.Set(AccelerationDampingKey, options.AccelerationDamping);
+        settings.Set(ObdSpeedDampingKey, options.ObdSpeedDampingMilliseconds);
+        settings.Set(ObdSpeedBridgeKey, options.ObdSpeedBridgeSeconds);
         settings.Set(GScaleKey, options.GScale);
         settings.Set(BaseFontPointSizeKey, options.BaseFontPointSize);
         settings.Set(SourceKindKey, options.SourceKind);

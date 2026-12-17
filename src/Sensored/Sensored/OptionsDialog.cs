@@ -199,6 +199,8 @@ internal sealed partial class OptionsDialog : Form
         LoadBluetoothOptions();
         _accelerationDampingComboBox.DataSource = Enum.GetValues<SpeedometerAccelerationDamping>();
         _accelerationDampingComboBox.SelectedItem = _options.AccelerationDamping;
+        _obdSpeedDampingUpDown.Value = _options.ObdSpeedDampingMilliseconds;
+        _obdSpeedBridgeUpDown.Value = _options.ObdSpeedBridgeSeconds;
         _exceptionPopupUpDown.Value = _options.ExceptionPopupSeconds;
         _sourceApplyHintLabel.Text =
             "GPS changes apply immediately to live acquisition. Motion warnings can be overridden if detection is incorrect. Choose OBD and sensor devices on the Bluetooth page; pairing is not requested. AD20 requires ELM-compatible firmware.";
@@ -662,6 +664,8 @@ internal sealed partial class OptionsDialog : Form
                 (int)_otherDigitsUpDown.Value).Normalized(),
             DampingMilliseconds = (int)_dampingUpDown.Value,
             AccelerationDamping = (SpeedometerAccelerationDamping)_accelerationDampingComboBox.SelectedItem!,
+            ObdSpeedDampingMilliseconds = (int)_obdSpeedDampingUpDown.Value,
+            ObdSpeedBridgeSeconds = (int)_obdSpeedBridgeUpDown.Value,
             GScale = (double)_gScaleUpDown.Value,
             BaseFontPointSize = (float)_baseFontUpDown.Value,
             ToolbarSize = _toolbarSizeComboBox.SelectedItem is DashboardToolbarSize toolbarSize

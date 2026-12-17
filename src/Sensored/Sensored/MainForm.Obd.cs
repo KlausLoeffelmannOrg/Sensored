@@ -29,6 +29,7 @@ public partial class MainForm
     private bool _obdConnected;
     private SensorReferenceSpeed _referenceSpeed = new();
     private SensorComparisonReference? _presentedComparison;
+    private readonly ObdSpeedBridge _obdSpeedBridge = new();
 
     private void OnVehicleFusionProcessed(FusionObservation observation)
     {
@@ -324,12 +325,18 @@ public partial class MainForm
         }
 
         ApplySourceDisplayLayout(visible);
-        bool fresh = snapshot.Speed?.IsFreshAt(now) == true;
-        bool displayObd = fresh && !PreferGpsInstrument;
-        UpdateSpeedModeCaption(displayObd);
+        _obdSpeedBridge.BridgeDuration = _obdReplayActive || !snapshot.Enabled
+            ? TimeSpan.Zero
+            : TimeSpan.FromSeconds(_options.ObdSpeedBridgeSeconds);
+        ObdBridgedSpeed? obdSpeed = _obdSpeedBridge.Observe(snapshot.Speed, now);
+        bool fresh = obdSpeed is { IsBridged: false };
+        bool bridged = obdSpeed is { IsBridged: true };
+        bool displayObd = obdSpeed is not null && !PreferGpsInstrument;
+        UpdateSpeedModeCaption(displayObd, bridged);
         _obdButton.Checked = _options.UseObd;
         _obdButton.Enabled = !_shutdownStarted && !_obdTogglePending && !_obdReplayActive;
         string source = fresh ? "OBD2 speed 100%; GPS direction"
+            : bridged ? $"OBD2 speed held for up to {_options.ObdSpeedBridgeSeconds} s; GPS direction"
             : snapshot.Enabled ? "GPS speed fallback" : "GPS speed";
         _obdButton.ToolTipText = $"{snapshot.Status}. Active: {source}.";
         _obdButton.AccessibleDescription = _obdButton.ToolTipText;
@@ -337,7 +344,7 @@ public partial class MainForm
         {
             if (displayObd)
             {
-                _speedometer.SetVehicleSpeed(snapshot.Speed!.MetersPerSecond, snapshot.Speed.Timestamp);
+                _speedometer.SetVehicleSpeed(obdSpeed!.Value.MetersPerSecond, obdSpeed.Value.Timestamp);
             }
             else
             {

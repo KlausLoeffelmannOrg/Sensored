@@ -36,12 +36,18 @@ public partial class MainForm
         _speedometer.ShowGpsSpeed = _speedDisplayMode % 3 == 1;
     }
 
-    private void UpdateSpeedModeCaption(bool obdEffective)
+    private void UpdateSpeedModeCaption(bool obdEffective, bool obdBridged = false)
     {
         bool miles = _speedDisplayMode >= 3;
         string primaryUnit = miles ? "mph" : "km/h";
         string otherUnit = miles ? "km/h" : "mph";
-        string source = obdEffective ? "OBD2" : PreferGpsInstrument ? "GPS" : "GPS fallback";
+        string source = obdEffective
+            ? obdBridged
+                ? "OBD2 hold"
+                : "OBD2"
+            : PreferGpsInstrument
+                ? "GPS"
+                : "GPS fallback";
         bool compare = _speedometer.ShowGpsSpeed && obdEffective;
         string secondaryUnit = compare ? primaryUnit : otherUnit;
         string secondarySource = compare ? "GPS" : source;
