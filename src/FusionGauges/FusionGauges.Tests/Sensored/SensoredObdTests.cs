@@ -46,6 +46,39 @@ public sealed class SensoredObdTests
         });
 
     [Fact]
+    public void SlowGaugesAreHeldDuringAnEstablishedOutageButRpmIsNot()
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using ObdTelemetryView view = new();
+            TableLayoutPanel layout = Assert.IsType<TableLayoutPanel>(Assert.Single(view.Controls.Cast<Control>()));
+            D2DVehicleGaugePanel gauges = Assert.IsType<D2DVehicleGaugePanel>(Assert.Single(layout.Controls.Cast<Control>()));
+            ObdTelemetrySnapshot snapshot = Snapshot(36, Origin);
+            ObdTelemetrySnapshot outage = snapshot with
+            {
+                Connected = false,
+                HasConnected = true,
+                Readings = snapshot.Readings with
+                {
+                    FuelLevel = new(60, Origin, ObdReadingStatus.Valid),
+                    CoolantTemperature = new(83, Origin, ObdReadingStatus.Valid),
+                    Rpm = new(720, Origin, ObdReadingStatus.Valid)
+                }
+            };
+
+            view.Present(outage, Origin.AddSeconds(8), 6000, outageHold: TimeSpan.FromSeconds(5));
+            Assert.Equal(60, gauges.FuelAndBattery.Value);
+            Assert.Equal(83, gauges.Temperature.Value);
+            Assert.True(double.IsNaN(gauges.Rpm.Value));
+
+            view.Present(outage, Origin.AddSeconds(11), 6000, outageHold: TimeSpan.FromSeconds(5));
+            Assert.True(double.IsNaN(gauges.FuelAndBattery.Value));
+
+            view.Present(outage with { HasConnected = false }, Origin.AddSeconds(1), 6000,
+                outageHold: TimeSpan.FromSeconds(5));
+            Assert.True(double.IsNaN(gauges.Temperature.Value));
+        });
+
+    [Fact]
     public void AbsentMountControlDoesNotClearARestoredMountButExplicitIdleDoes()
     {
         IFusionEngine engine = FusionEngineFactory.CreateUnavailable();

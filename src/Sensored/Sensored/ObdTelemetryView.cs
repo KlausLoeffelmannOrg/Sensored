@@ -38,13 +38,27 @@ public sealed partial class ObdTelemetryView : UserControl
         }
     }
 
+    /// <summary>
+    ///  Presents the latest OBD2 readings.
+    /// </summary>
+    /// <param name="outageHold">
+    ///  How long slow-changing coolant, fuel and battery values remain visible beyond their
+    ///  normal age limit while an established OBD2 connection is reconnecting.
+    /// </param>
     internal void Present(
         ObdTelemetrySnapshot snapshot,
         DateTimeOffset now,
         int maximumRpm,
         D2DFuelUnit fuelUnit = D2DFuelUnit.Percent,
-        double fuelCapacityLiters = double.NaN)
+        double fuelCapacityLiters = double.NaN,
+        TimeSpan outageHold = default)
     {
+        bool holding = !snapshot.Connected
+            && snapshot.Enabled
+            && snapshot.HasConnected
+            && outageHold > TimeSpan.Zero;
+        bool slowAvailable = snapshot.Connected || holding;
+        double slowAgeSeconds = 5d + (holding ? outageHold.TotalSeconds : 0d);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumRpm, 1000);
         _gauges.FuelAndBattery.FuelUnit = fuelUnit;
         _gauges.FuelAndBattery.FuelCapacityLiters = fuelCapacityLiters;
@@ -55,11 +69,11 @@ public sealed partial class ObdTelemetryView : UserControl
         _gauges.Rpm.TertiaryValue = ReadMetric(
             snapshot.Readings.ActualThrottle, snapshot.Connected, now, 3d);
         _gauges.Temperature.Value = ReadMetric(
-            snapshot.Readings.CoolantTemperature, snapshot.Connected, now, 5d);
+            snapshot.Readings.CoolantTemperature, slowAvailable, now, slowAgeSeconds);
         _gauges.FuelAndBattery.Value = ReadMetric(
-            snapshot.Readings.FuelLevel, snapshot.Connected, now, 5d);
+            snapshot.Readings.FuelLevel, slowAvailable, now, slowAgeSeconds);
         _gauges.FuelAndBattery.BatteryValue = ReadMetric(
-            snapshot.Readings.Battery, snapshot.Connected, now, 5d);
+            snapshot.Readings.Battery, slowAvailable, now, slowAgeSeconds);
         string description = $"{_gauges.Rpm.Readout}; {_gauges.Temperature.Readout}; fuel/battery {_gauges.FuelAndBattery.Readout}";
         if (_gauges.AccessibleDescription != description)
         {
