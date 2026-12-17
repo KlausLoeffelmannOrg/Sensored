@@ -95,6 +95,35 @@ internal static class BlueDriverPid
     }
 
     /// <summary>
+    ///  Classifies a mode 09 / 22 reply: positive data after the echoed request,
+    ///  a UDS negative response (7F) or an adapter message such as NO DATA.
+    /// </summary>
+    internal static string DescribeRaw(string request, string response)
+    {
+        string positive = ((Convert.ToByte(request[..2], 16) + 0x40) & 0xFF).ToString("X2", CultureInfo.InvariantCulture)
+            + request[2..];
+        string hex = string.Concat(response
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Replace(" ", "").Trim())
+            .Select(line => line.Contains(':') ? line[(line.IndexOf(':') + 1)..] : line)
+            .Where(line => !line.Equals(request, StringComparison.OrdinalIgnoreCase)));
+
+        int index = hex.IndexOf(positive, StringComparison.OrdinalIgnoreCase);
+        if (index >= 0)
+        {
+            return $"positive, data {hex[(index + positive.Length)..]}";
+        }
+
+        int negative = hex.IndexOf("7F" + request[..2], StringComparison.OrdinalIgnoreCase);
+        if (negative >= 0 && hex.Length >= negative + 6)
+        {
+            return $"negative, NRC 0x{hex.Substring(negative + 4, 2)}";
+        }
+
+        return $"undecoded: '{response}'";
+    }
+
+    /// <summary>
     ///  Merges valid support replies without attributing them to individual ECUs.
     /// </summary>
     internal static byte[]? ReadSupportPage(byte page, string response)
@@ -159,7 +188,8 @@ internal sealed record BlueDriverAssessment(
     BlueDriverSupportPage[] SupportPages,
     BlueDriverReading[] Readings,
     int? AdvertisedMode01PidCount,
-    int RespondingSamplePidCount)
+    int RespondingSamplePidCount,
+    BlueDriverReading[]? Queries = null)
 {
     public bool ProtocolDecoded => true;
     public bool VehicleTelemetryVerified => RespondingSamplePidCount > 0;
@@ -224,9 +254,36 @@ internal static class BlueDriverProbe
         }
     }
 
-    internal static async Task<BlueDriverAssessment> RunAsync(string deviceIdOrAddress, bool live, TextWriter log,
+    /// <summary>
+    ///  Returns <see langword="true"/> for read-only requests: mode 01 / 09 PIDs and
+    ///  mode 22 ReadDataByIdentifier with a two-byte identifier.
+    /// </summary>
+    internal static bool IsReadOnlyQuery(string request)
+        => request.All(char.IsAsciiHexDigit)
+            && ((request.Length == 4 && (request.StartsWith("01", StringComparison.Ordinal)
+                    || request.StartsWith("09", StringComparison.Ordinal)))
+                || (request.Length == 6 && request.StartsWith("22", StringComparison.Ordinal)));
+
+    internal static Task<BlueDriverAssessment> RunAsync(string deviceIdOrAddress, bool live, TextWriter log,
         CancellationToken cancellationToken)
+        => RunAsync(
+            deviceIdOrAddress: deviceIdOrAddress,
+            live: live,
+            queries: [],
+            log: log,
+            cancellationToken: cancellationToken);
+
+    internal static async Task<BlueDriverAssessment> RunAsync(string deviceIdOrAddress, bool live,
+        IReadOnlyList<string> queries, TextWriter log, CancellationToken cancellationToken)
     {
+        foreach (string query in queries)
+        {
+            if (!IsReadOnlyQuery(query))
+            {
+                throw new ArgumentException($"'{query}' is not a read-only 01xx, 09xx or 22xxxx request.");
+            }
+        }
+
         using CancellationTokenSource connection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         connection.CancelAfter(TimeSpan.FromSeconds(15));
         using BluetoothLEDevice device = (await (Program.TryParseAddress(deviceIdOrAddress, out ulong address)
@@ -360,7 +417,7 @@ internal static class BlueDriverProbe
                 throw new FormatException($"LMI did not return an OSAPI identity: '{identity}'.");
             }
 
-            if (!live)
+            if (!live && queries.Count == 0)
             {
                 return new(identity, ObdProtocol: null, SupportPages: [], Readings: [],
                     AdvertisedMode01PidCount: null, RespondingSamplePidCount: 0);
@@ -370,6 +427,33 @@ internal static class BlueDriverProbe
             foreach (string command in InitSequence)
             {
                 init[command] = await SendAsync(command);
+            }
+
+            List<BlueDriverReading> queried = [];
+            foreach (string query in queries)
+            {
+                string response;
+                try
+                {
+                    response = await SendAsync(query);
+                }
+                catch (TimeoutException error)
+                {
+                    response = error.Message;
+                }
+
+                queried.Add(new(
+                    query,
+                    response,
+                    query.StartsWith("01", StringComparison.Ordinal)
+                        ? BlueDriverPid.Describe(query, response)
+                        : BlueDriverPid.DescribeRaw(query, response)));
+            }
+
+            if (!live)
+            {
+                return new(identity, init["LMDP"], SupportPages: [], Readings: [],
+                    AdvertisedMode01PidCount: null, RespondingSamplePidCount: 0, Queries: [.. queried]);
             }
 
             List<BlueDriverSupportPage> pages = [];
@@ -418,7 +502,7 @@ internal static class BlueDriverProbe
                 .Distinct()
                 .Count();
 
-            return new(identity, init["LMDP"], [.. pages], [.. readings], advertisedCount, responding);
+            return new(identity, init["LMDP"], [.. pages], [.. readings], advertisedCount, responding, [.. queried]);
         }
         finally
         {

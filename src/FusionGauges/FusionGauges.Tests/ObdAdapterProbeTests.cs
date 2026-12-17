@@ -144,6 +144,35 @@ public sealed class ObdAdapterProbeTests
         Assert.False(Program.ValidArguments(["bluedriver", " "]));
     }
 
+    [Theory]
+    [InlineData("0902,221E1C,22F45C", true)]
+    [InlineData("010D", true)]
+    [InlineData("04", false)]
+    [InlineData("2E1E1C00", false)]
+    [InlineData("1003", false)]
+    [InlineData("221E1", false)]
+    [InlineData("31010203", false)]
+    [InlineData("", false)]
+    public void BlueDriverQueriesAcceptOnlyReadOnlyServices(string queries, bool expected)
+        => Assert.Equal(expected, Program.ValidArguments(["bluedriver", "90:1F:09:B0:79:9A", "--query", queries]));
+
+    [Theory]
+    [InlineData("90", true)]
+    [InlineData("4", false)]
+    [InlineData("241", false)]
+    [InlineData("x", false)]
+    public void BlueDriverSessionRequiresABoundedDuration(string seconds, bool expected)
+        => Assert.Equal(expected, Program.ValidArguments(["bluedriver", "90:1F:09:B0:79:9A", "--session", seconds]));
+
+    [Theory]
+    [InlineData("221E1C", "621E1C05A0", "positive, data 05A0")]
+    [InlineData("221E1C", "7E8 05 62 1E 1C 05 A0", "positive, data 05A0")]
+    [InlineData("221310", "7F2231", "negative, NRC 0x31")]
+    [InlineData("0902", "014\r0: 49 02 01 31 46 54\r1: 46 57", "positive, data 013146544657")]
+    [InlineData("22F45C", "NO DATA", "undecoded: 'NO DATA'")]
+    public void BlueDriverRawRepliesAreClassified(string request, string response, string expected)
+        => Assert.Equal(expected, BlueDriverPid.DescribeRaw(request, response));
+
     [Fact]
     public void Elm327LiveAssessmentRequiresExplicitLiveFlag()
     {
