@@ -11,6 +11,8 @@ public sealed class ObdAdapterProbeTests
         Assert.False(Program.ValidArguments(["probe", "BlueDriver"]));
         Assert.False(Program.ValidArguments(["probe", "BlueDriver", "bad", "bad", "bad"]));
         Assert.True(Program.ValidArguments(["inspect", "BlueDriver-E1D8"]));
+        Assert.True(Program.ValidArguments(["list", "--nearby"]));
+        Assert.False(Program.ValidArguments(["list", "--nearby", "anything"]));
     }
 
     [Fact]
@@ -111,10 +113,22 @@ public sealed class ObdAdapterProbeTests
     [InlineData("010D", "3C", "60 km/h")]
     [InlineData("010C", "0F 80", "992 rpm")]
     [InlineData("010C", "41 0C 0F 80", "992 rpm")]
+    [InlineData("010C", "010C\r410C0F80", "992 rpm")]
+    [InlineData("010C", "010C", "undecoded: '010C'")]
     [InlineData("0105", "5A", "50 °C coolant")]
+    [InlineData("015E", "41 5E 00 28", "2 L/h")]
     [InlineData("010D", "NO DATA", "undecoded: 'NO DATA'")]
     public void BlueDriverPidResponsesDecodeStandardFormulas(string pid, string response, string expected)
         => Assert.Equal(expected, BlueDriverPid.Describe(pid, response));
+
+    [Fact]
+    public void BlueDriverSupportPageUnionsValidBitmapsFromMultipleLines()
+    {
+        Assert.Equal(new byte[] { 0x21, 0x22, 0x3F, 0x40 },
+            BlueDriverPid.ReadSupportPage(0x20, "0120\r41 20 80 00 00 01\r40000002\rNO DATA"));
+        Assert.Empty(BlueDriverPid.ReadSupportPage(0x20, "00 00 00 00")!);
+        Assert.Null(BlueDriverPid.ReadSupportPage(0x20, "41 00 80 00 00 01\rNO DATA"));
+    }
 
     [Fact]
     public void BlueDriverCommandAcceptsOnlyOptionalLiveFlag()

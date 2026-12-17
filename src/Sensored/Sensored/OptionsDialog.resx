@@ -124,7 +124,7 @@
     <value>None keeps the current 4 samples. At 10 Hz: Light 5, Medium 7, Strong 9. Slower GPS/OBD updates use fewer samples, never fewer than 3. Only forward acceleration is smoothed; speed and trip stay unchanged.</value>
   </data>
   <data name="_bluetoothHint.Text" xml:space="preserve">
-    <value>Scan paired and unpaired devices, then choose each role. No pairing is requested. Automatic uses paired compatible devices. The OBD protocol and WT901 sensor endpoints are still verified. Some devices may require Windows pairing or access consent.</value>
+    <value>Scan paired and unpaired devices, then choose each role. For BlueDriver, select its device and set the OBD2 adapter type to BlueDriver. Automatic uses paired compatible devices. No pairing is requested; some devices may require Windows pairing or access consent.</value>
   </data>
   <data name="_sensorNoteLabel.Text" xml:space="preserve">
     <value>Display references never alter the fusion measured mount. Raw gravity is apparent tilt affected by vehicle acceleration. Bluetooth yaw is device-fused and is not a certified independent compass. The Bluetooth toolbar command stays disabled until a fresh paired reading is available.</value>

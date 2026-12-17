@@ -47,6 +47,7 @@ internal static class DemoSettings
     internal const string ObdAdapterKey = "Source.ObdAdapter";
     internal const string ObdDeviceKey = "Bluetooth.ObdDevice";
     internal const string BluetoothSensorDeviceKey = "Bluetooth.SensorDevice";
+    internal const string HideUnnamedBluetoothDevicesKey = "Bluetooth.HideUnnamedDevices";
     internal const string ForceObdGaugesOnKey = "Display.ForceObdGaugesOn";
     internal const string MaximumRpmKey = "Display.MaximumRpm";
     internal const string ObdSearchMinutesKey = "Source.ObdSearchMinutes";
@@ -183,6 +184,7 @@ internal static class DemoSettings
             ObdAdapter = adapter,
             ObdDevice = settings.Get(ObdDeviceKey, options.ObdDevice),
             BluetoothSensorDevice = settings.Get(BluetoothSensorDeviceKey, options.BluetoothSensorDevice),
+            HideUnnamedBluetoothDevices = settings.Get(HideUnnamedBluetoothDevicesKey, options.HideUnnamedBluetoothDevices),
             ForceObdGaugesOn = settings.Get(ForceObdGaugesOnKey, options.ForceObdGaugesOn),
             ObdSearchMinutes = Math.Clamp(settings.Get(ObdSearchMinutesKey, options.ObdSearchMinutes), 1, 15),
             ExceptionPopupSeconds = Math.Clamp(settings.Get(ExceptionPopupSecondsKey, options.ExceptionPopupSeconds), 1, 300),
@@ -256,6 +258,7 @@ internal static class DemoSettings
         settings.Set(ObdAdapterKey, options.ObdAdapter);
         settings.Set(ObdDeviceKey, options.ObdDevice);
         settings.Set(BluetoothSensorDeviceKey, options.BluetoothSensorDevice);
+        settings.Set(HideUnnamedBluetoothDevicesKey, options.HideUnnamedBluetoothDevices);
         settings.Set(ForceObdGaugesOnKey, options.ForceObdGaugesOn);
         settings.Set(ObdSearchMinutesKey, options.ObdSearchMinutes);
         settings.Set(ExceptionPopupSecondsKey, options.ExceptionPopupSeconds);
