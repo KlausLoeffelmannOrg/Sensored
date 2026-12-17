@@ -245,16 +245,28 @@ publishes no vendor protocol specification.
 #### Ford F53 RV / BlueDriver-799A
 
 The Windows CLI discovered `BlueDriver-799A` as unpaired on 2026-12-16.
-Uncached GATT inspection and the named BlueDriver live probe both returned
-`Unreachable` before any commands were sent. This verifies discovery, not
-adapter compatibility or vehicle data. With the RV parked and ignition ON,
-close other scanner apps, reseat the dongle, and retry while it is awake:
+A later attempt opened the BGX service, but reading the bus mode failed with
+ATT error `0x0F` (insufficient encryption): unlike the earlier, already bonded
+`BlueDriver-E1D8`, this firmware rejects unencrypted reads, so it apparently needs
+an encrypted (bonded) link before any OBD traffic.
+
+Bonding it with Windows is **unverified**. About 70 `--pair` attempts over
+10 minutes all returned `Failed` without a pairing prompt (they were not
+synchronized with a dongle re-plug). BlueDriver's documented method for LE
+units is pairing from inside the BlueDriver app during the ~60-second window
+after plug-in, not through ordinary Bluetooth settings. Whether a Windows bond
+can be obtained at all, or only an app/phone bond, is open. Experimental
+attempt: park with ignition ON, turn off Bluetooth on phones that previously
+used the dongle, unplug and reinsert it, and immediately run:
 
 ```powershell
 dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- list --nearby
-dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- inspect '<BLE-address>'
-dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- bluedriver BlueDriver-799A --live
+dotnet run --project src\FusionGauges\ObdAdapterProbe -p:UsePackageDependency=false -- bluedriver 90:1F:09:B0:79:9A --pair --live
 ```
+
+`--pair` requests confirm-only Windows pairing with an encrypted link and prints
+the pairing status. Sensored use of the 799A remains untested even if a bond
+succeeds.
 
 In Sensored, choose **Options > Bluetooth > OBD2 adapter type > BlueDriver**
 and select the discovered dongle explicitly under **OBD2 device**. Automatic

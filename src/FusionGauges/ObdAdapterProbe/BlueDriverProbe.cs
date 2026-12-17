@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
+using Windows.Devices.Enumeration;
 using Windows.Foundation;
 using Windows.Security.Cryptography;
 using Windows.Storage.Streams;
@@ -173,6 +174,56 @@ internal static class BlueDriverProbe
     // Documented official-app init order; standard AT commands after it reportedly break the firmware state.
     internal static readonly string[] InitSequence = ["LMD", "LML0", "LMI", "LMD", "LMDP", "LMI", "LMX1", "LMX0"];
 
+    /// <summary>
+    ///  Bonds the adapter with Windows using confirm-only pairing and an encrypted link,
+    ///  which BGX firmware that rejects plain reads with ATT error 0x0F requires.
+    /// </summary>
+    internal static async Task PairAsync(string deviceIdOrAddress, TextWriter log, CancellationToken cancellationToken)
+    {
+        using BluetoothLEDevice device = (await (Program.TryParseAddress(deviceIdOrAddress, out ulong address)
+            ? BluetoothLEDevice.FromBluetoothAddressAsync(address)
+            : BluetoothLEDevice.FromIdAsync(deviceIdOrAddress)).AsTask(cancellationToken))
+            ?? throw new InvalidOperationException($"BLE device '{deviceIdOrAddress}' could not be opened.");
+
+        DeviceInformationPairing pairing = device.DeviceInformation.Pairing;
+        await log.WriteLineAsync(
+            $"Pairing state: IsPaired={pairing.IsPaired}, CanPair={pairing.CanPair}, protection {pairing.ProtectionLevel}");
+
+        if (pairing.IsPaired)
+        {
+            return;
+        }
+
+        DeviceInformationCustomPairing custom = pairing.Custom;
+        TypedEventHandler<DeviceInformationCustomPairing, DevicePairingRequestedEventArgs> onRequested = (_, e) =>
+        {
+            log.WriteLine($"Pairing requested: {e.PairingKind}{(string.IsNullOrEmpty(e.Pin) ? "" : $" PIN {e.Pin}")}");
+            e.Accept();
+        };
+
+        custom.PairingRequested += onRequested;
+        DevicePairingResult result;
+        try
+        {
+            result = await custom.PairAsync(
+                pairingKindsSupported: DevicePairingKinds.ConfirmOnly
+                    | DevicePairingKinds.DisplayPin
+                    | DevicePairingKinds.ConfirmPinMatch,
+                minProtectionLevel: DevicePairingProtectionLevel.Encryption).AsTask(cancellationToken);
+        }
+        finally
+        {
+            custom.PairingRequested -= onRequested;
+        }
+
+        await log.WriteLineAsync($"Pairing result: {result.Status}, protection {result.ProtectionLevelUsed}");
+
+        if (result.Status is not (DevicePairingResultStatus.Paired or DevicePairingResultStatus.AlreadyPaired))
+        {
+            throw new InvalidOperationException($"Windows pairing failed: {result.Status}.");
+        }
+    }
+
     internal static async Task<BlueDriverAssessment> RunAsync(string deviceIdOrAddress, bool live, TextWriter log,
         CancellationToken cancellationToken)
     {
@@ -203,7 +254,19 @@ internal static class BlueDriverProbe
         GattCharacteristic data = characteristics.Characteristics.Single(c => c.Uuid == DataUuid);
         GattCharacteristic status = characteristics.Characteristics.Single(c => c.Uuid == StatusUuid);
 
+        foreach (GattCharacteristic characteristic in characteristics.Characteristics)
+        {
+            await log.WriteLineAsync(
+                $"Characteristic {characteristic.Uuid}: {characteristic.CharacteristicProperties}, protection {characteristic.ProtectionLevel}");
+        }
+
         GattReadResult mode = await status.ReadValueAsync(BluetoothCacheMode.Uncached).AsTask(connection.Token);
+        if (mode.Status == GattCommunicationStatus.ProtocolError)
+        {
+            throw new InvalidOperationException(
+                $"Reading BGX bus mode: ProtocolError 0x{mode.ProtocolError:X2} ({DescribeAttError(mode.ProtocolError)})");
+        }
+
         Check(mode.Status, "Reading BGX bus mode");
         CryptographicBuffer.CopyToByteArray(mode.Value, out byte[] modeBytes);
         await log.WriteLineAsync($"BGX bus mode HEX: {Convert.ToHexString(modeBytes)}");
@@ -401,6 +464,18 @@ internal static class BlueDriverProbe
 
     private static string Printable(byte[] bytes)
         => Encoding.ASCII.GetString(bytes).Replace("\r", "\\r").Replace("\n", "\\n");
+
+    private static string DescribeAttError(byte? error)
+        => error switch
+        {
+            0x02 => "read not permitted",
+            0x05 => "insufficient authentication - device requires pairing/bonding",
+            0x08 => "insufficient authorization",
+            0x0C => "insufficient encryption key size",
+            0x0F => "insufficient encryption - device requires an encrypted (paired) link",
+            null => "no ATT error code",
+            _ => "unrecognized ATT error"
+        };
 
     private static void Check(GattCommunicationStatus status, string operation)
     {

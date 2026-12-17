@@ -131,10 +131,15 @@ public sealed class ObdAdapterProbeTests
     }
 
     [Fact]
-    public void BlueDriverCommandAcceptsOnlyOptionalLiveFlag()
+    public void BlueDriverCommandAcceptsOnlyOptionalLiveAndPairFlags()
     {
         Assert.True(Program.ValidArguments(["bluedriver", "5C:C7:C1:02:E1:D8"]));
         Assert.True(Program.ValidArguments(["bluedriver", "5C:C7:C1:02:E1:D8", "--live"]));
+        Assert.True(Program.ValidArguments(["bluedriver", "90:1F:09:B0:79:9A", "--pair"]));
+        Assert.True(Program.ValidArguments(["bluedriver", "90:1F:09:B0:79:9A", "--pair", "--live"]));
+        Assert.True(Program.ValidArguments(["bluedriver", "90:1F:09:B0:79:9A", "--live", "--pair"]));
+        Assert.False(Program.ValidArguments(["bluedriver", "90:1F:09:B0:79:9A", "--pair", "--pair"]));
+        Assert.False(Program.ValidArguments(["bluedriver", " ", "--pair"]));
         Assert.False(Program.ValidArguments(["bluedriver", "5C:C7:C1:02:E1:D8", "--reset"]));
         Assert.False(Program.ValidArguments(["bluedriver", " "]));
     }
