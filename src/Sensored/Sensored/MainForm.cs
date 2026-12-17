@@ -1423,6 +1423,7 @@ namespace Sensored
             PresentObd();
             double damping = _options.DampingMilliseconds;
             _speedometer.DampingMilliseconds = damping;
+            _speedometer.VehicleSpeedDampingMilliseconds = _options.ObdSpeedDampingMilliseconds;
             _speedometer.AccelerationDamping = _options.AccelerationDamping;
             _speedometer.Rings.Apply(_options.Speedometer);
             _artificialHorizon.DampingMilliseconds = damping;

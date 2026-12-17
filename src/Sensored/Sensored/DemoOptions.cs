@@ -130,6 +130,18 @@ internal sealed record DemoOptions
     internal SpeedometerAccelerationDamping AccelerationDamping { get; init; }
 
     /// <summary>
+    ///  Gets the speedometer display damping for OBD2 vehicle speed in milliseconds.
+    ///  Acceleration still uses the undamped OBD2 measurements.
+    /// </summary>
+    internal int ObdSpeedDampingMilliseconds { get; init; } = 250;
+
+    /// <summary>
+    ///  Gets how long the speedometer keeps the last OBD2 speed and its decaying trend
+    ///  during an OBD2 outage before falling back to GPS speed.
+    /// </summary>
+    internal int ObdSpeedBridgeSeconds { get; init; } = 5;
+
+    /// <summary>
     ///  Gets the full-scale acceleration gauge range in g.
     /// </summary>
     internal double GScale { get; init; } = 1.5d;

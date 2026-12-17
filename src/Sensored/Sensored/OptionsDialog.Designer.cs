@@ -43,6 +43,10 @@ partial class OptionsDialog
         _sourceApplyHintLabel = new Label();
         _gpsTargetRateLabel = new Label();
         _gpsTargetRateComboBox = new ComboBox();
+        _obdSpeedDampingLabel = new Label();
+        _obdSpeedDampingUpDown = new NumericUpDown();
+        _obdSpeedBridgeLabel = new Label();
+        _obdSpeedBridgeUpDown = new NumericUpDown();
         _accelerationDampingLabel = new Label();
         _accelerationDampingComboBox = new ComboBox();
         _accelerationDampingHintLabel = new Label();
@@ -161,6 +165,8 @@ partial class OptionsDialog
         _bluetoothFrameButtons.SuspendLayout();
         _displayPage.SuspendLayout();
         _displayLayout.SuspendLayout();
+        ((System.ComponentModel.ISupportInitialize)_obdSpeedDampingUpDown).BeginInit();
+        ((System.ComponentModel.ISupportInitialize)_obdSpeedBridgeUpDown).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_accelerationDigitsUpDown).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_gpsDigitsUpDown).BeginInit();
         ((System.ComponentModel.ISupportInitialize)_speedDigitsUpDown).BeginInit();
@@ -302,6 +308,10 @@ partial class OptionsDialog
         _sourceLayout.Controls.Add(_sourceApplyHintLabel, 1, 5);
         _sourceLayout.Controls.Add(_gpsTargetRateLabel, 0, 6);
         _sourceLayout.Controls.Add(_gpsTargetRateComboBox, 1, 6);
+        _sourceLayout.Controls.Add(_obdSpeedDampingLabel, 0, 7);
+        _sourceLayout.Controls.Add(_obdSpeedDampingUpDown, 1, 7);
+        _sourceLayout.Controls.Add(_obdSpeedBridgeLabel, 0, 8);
+        _sourceLayout.Controls.Add(_obdSpeedBridgeUpDown, 1, 8);
         _sourceLayout.Controls.Add(_accelerationDampingLabel, 0, 9);
         _sourceLayout.Controls.Add(_accelerationDampingComboBox, 1, 9);
         _sourceLayout.Controls.Add(_accelerationDampingHintLabel, 0, 10);
@@ -435,6 +445,55 @@ partial class OptionsDialog
         _gpsTargetRateComboBox.Name = "_gpsTargetRateComboBox";
         _gpsTargetRateComboBox.Size = new Size(1093, 45);
         _gpsTargetRateComboBox.TabIndex = 9;
+        // 
+        // _obdSpeedDampingLabel
+        // 
+        _obdSpeedDampingLabel.Anchor = AnchorStyles.Left;
+        _obdSpeedDampingLabel.AutoSize = true;
+        _obdSpeedDampingLabel.Location = new Point(24, 480);
+        _obdSpeedDampingLabel.Margin = new Padding(7, 0, 7, 0);
+        _obdSpeedDampingLabel.Name = "_obdSpeedDampingLabel";
+        _obdSpeedDampingLabel.Size = new Size(326, 37);
+        _obdSpeedDampingLabel.TabIndex = 10;
+        _obdSpeedDampingLabel.Text = "OBD2 speed damping (ms):";
+        // 
+        // _obdSpeedDampingUpDown
+        // 
+        _obdSpeedDampingUpDown.AccessibleName = "OBD2 speedometer speed damping in milliseconds";
+        _obdSpeedDampingUpDown.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _obdSpeedDampingUpDown.AutoSize = false;
+        _obdSpeedDampingUpDown.Increment = new decimal(new int[] { 50, 0, 0, 0 });
+        _obdSpeedDampingUpDown.Location = new Point(363, 477);
+        _obdSpeedDampingUpDown.Margin = new Padding(6);
+        _obdSpeedDampingUpDown.Maximum = new decimal(new int[] { 2000, 0, 0, 0 });
+        _obdSpeedDampingUpDown.Name = "_obdSpeedDampingUpDown";
+        _obdSpeedDampingUpDown.Size = new Size(1093, 43);
+        _obdSpeedDampingUpDown.TabIndex = 10;
+        _obdSpeedDampingUpDown.Value = new decimal(new int[] { 250, 0, 0, 0 });
+        // 
+        // _obdSpeedBridgeLabel
+        // 
+        _obdSpeedBridgeLabel.Anchor = AnchorStyles.Left;
+        _obdSpeedBridgeLabel.AutoSize = true;
+        _obdSpeedBridgeLabel.Location = new Point(24, 535);
+        _obdSpeedBridgeLabel.Margin = new Padding(7, 0, 7, 0);
+        _obdSpeedBridgeLabel.Name = "_obdSpeedBridgeLabel";
+        _obdSpeedBridgeLabel.Size = new Size(326, 74);
+        _obdSpeedBridgeLabel.TabIndex = 11;
+        _obdSpeedBridgeLabel.Text = "Hold OBD2 speed before\nGPS fallback (s):";
+        // 
+        // _obdSpeedBridgeUpDown
+        // 
+        _obdSpeedBridgeUpDown.AccessibleName = "Seconds to hold the last OBD2 speed before falling back to GPS";
+        _obdSpeedBridgeUpDown.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _obdSpeedBridgeUpDown.AutoSize = false;
+        _obdSpeedBridgeUpDown.Location = new Point(363, 550);
+        _obdSpeedBridgeUpDown.Margin = new Padding(6);
+        _obdSpeedBridgeUpDown.Maximum = new decimal(new int[] { 30, 0, 0, 0 });
+        _obdSpeedBridgeUpDown.Name = "_obdSpeedBridgeUpDown";
+        _obdSpeedBridgeUpDown.Size = new Size(1093, 43);
+        _obdSpeedBridgeUpDown.TabIndex = 11;
+        _obdSpeedBridgeUpDown.Value = new decimal(new int[] { 5, 0, 0, 0 });
         // 
         // _accelerationDampingLabel
         // 
@@ -1778,6 +1837,8 @@ partial class OptionsDialog
         _displayPage.PerformLayout();
         _displayLayout.ResumeLayout(false);
         _displayLayout.PerformLayout();
+        ((System.ComponentModel.ISupportInitialize)_obdSpeedDampingUpDown).EndInit();
+        ((System.ComponentModel.ISupportInitialize)_obdSpeedBridgeUpDown).EndInit();
         ((System.ComponentModel.ISupportInitialize)_accelerationDigitsUpDown).EndInit();
         ((System.ComponentModel.ISupportInitialize)_gpsDigitsUpDown).EndInit();
         ((System.ComponentModel.ISupportInitialize)_speedDigitsUpDown).EndInit();
@@ -1836,6 +1897,10 @@ partial class OptionsDialog
     private Label _accelerationDampingLabel;
     private ComboBox _accelerationDampingComboBox;
     private Label _accelerationDampingHintLabel;
+    private Label _obdSpeedDampingLabel;
+    private NumericUpDown _obdSpeedDampingUpDown;
+    private Label _obdSpeedBridgeLabel;
+    private NumericUpDown _obdSpeedBridgeUpDown;
     private Label _exceptionPopupLabel;
     private NumericUpDown _exceptionPopupUpDown;
     private Label _sourceApplyHintLabel;
