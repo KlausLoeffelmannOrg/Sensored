@@ -480,11 +480,11 @@ partial class OptionsDialog
         _obdSpeedBridgeLabel.Name = "_obdSpeedBridgeLabel";
         _obdSpeedBridgeLabel.Size = new Size(326, 74);
         _obdSpeedBridgeLabel.TabIndex = 11;
-        _obdSpeedBridgeLabel.Text = "Hold OBD2 speed before\nGPS fallback (s):";
+        _obdSpeedBridgeLabel.Text = "Hold OBD2 values during\noutages (s):";
         // 
         // _obdSpeedBridgeUpDown
         // 
-        _obdSpeedBridgeUpDown.AccessibleName = "Seconds to hold the last OBD2 speed before falling back to GPS";
+        _obdSpeedBridgeUpDown.AccessibleName = "Seconds to hold OBD2 speed and slow gauges during an outage before GPS fallback";
         _obdSpeedBridgeUpDown.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _obdSpeedBridgeUpDown.AutoSize = false;
         _obdSpeedBridgeUpDown.Location = new Point(363, 550);

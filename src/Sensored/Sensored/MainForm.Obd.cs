@@ -307,7 +307,15 @@ public partial class MainForm
             ? new DateTimeOffset(Interlocked.Read(ref _obdReplayTimeTicks), TimeSpan.Zero)
             : DateTimeOffset.UtcNow;
         (D2DFuelUnit fuelUnit, double fuelCapacity) = FuelDisplay;
-        _obdView.Present(snapshot, now, _options.MaximumRpm, fuelUnit, fuelCapacity);
+        _obdView.Present(
+            snapshot: snapshot,
+            now: now,
+            maximumRpm: _options.MaximumRpm,
+            fuelUnit: fuelUnit,
+            fuelCapacityLiters: fuelCapacity,
+            outageHold: _obdReplayActive
+                ? TimeSpan.Zero
+                : TimeSpan.FromSeconds(_options.ObdSpeedBridgeSeconds));
         ObserveConsumption(snapshot, now);
         if (_speedometer.TripKilometers != _vehicleTrip.Kilometers)
         {

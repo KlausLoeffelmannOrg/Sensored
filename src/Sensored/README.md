@@ -63,12 +63,14 @@ case the secondary readout uses the other unit instead of comparing GPS with its
 Instrument mode selection never changes the fusion input policy.
 
 Short OBD2 outages do not switch the speedometer to GPS immediately. For
-**Options > Source > Hold OBD2 speed before GPS fallback** (default 5 s, 0 disables)
+**Options > Source > Hold OBD2 values during outages** (default 5 s, 0 disables)
 after the last fresh OBD2 speed, the speedometer keeps the last OBD2 value and
 continues its recent trend, which decays to zero within about a second. The
 caption shows **OBD2 hold**. Only after that window does the display fall back to
-GPS. Held values are presentation-only; fusion, recordings and acceleration
-interval timing still see OBD2 as unavailable. While OBD2 is shown, the
+GPS. Coolant temperature, fuel level and battery keep their last values for the
+same additional time while an established adapter reconnects; RPM and throttle do
+not. Held values are presentation-only; fusion, recordings, consumption and
+acceleration interval timing still see OBD2 as unavailable. While OBD2 is shown, the
 acceleration LEDs are computed from OBD2 samples only. **OBD2 speed damping**
 (default 250 ms) smooths the displayed OBD2 speed; acceleration uses the
 undamped OBD2 samples.
