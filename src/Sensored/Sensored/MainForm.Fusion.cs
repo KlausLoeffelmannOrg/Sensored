@@ -52,7 +52,7 @@ public partial class MainForm
         _obdReplayActive = replayPath is not null;
         if (wasReplay && !_obdReplayActive)
         {
-            _profileConnectionObserved = false;
+            _profileConnectionGeneration = null;
             _activeProfileForConnection = false;
         }
 

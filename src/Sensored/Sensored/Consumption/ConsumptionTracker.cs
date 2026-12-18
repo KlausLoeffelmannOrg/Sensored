@@ -130,13 +130,26 @@ internal sealed class ConsumptionTracker
     }
 
     /// <summary>
+    ///  Ends the integration interval without ending the current session.
+    /// </summary>
+    internal void ObserveDisconnected()
+    {
+        _previous = null;
+        _levelWindow.Clear();
+    }
+
+    /// <summary>
     ///  Integrates the time since the previous sample using the current sample's held values.
     /// </summary>
     internal void Observe(ConsumptionSample sample)
     {
         if (_previous is not { } previous)
         {
-            _sessionStart = sample.Time;
+            if (!HasData)
+            {
+                _sessionStart = sample.Time;
+            }
+
             _previous = sample;
             SliceAt(sample.Time).Observe(sample, SmoothedLevel(sample.FuelLevelPercent));
             Version++;

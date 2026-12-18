@@ -28,6 +28,11 @@ dependencies; do not upgrade them to satisfy a style preference.
 - Validate the changed behavior with the smallest relevant existing build/test
   command. Use non-writing formatter checks; do not run solution-wide cleanup
   over an unrelated dirty tree. Do not commit or push unless requested.
+- Validate in source mode (the project-referenced `*.Dev.slnx` against the
+  dedicated WARP clone) by default; for direct project commands pass
+  `-p:UsePackageDependency=false`. Run package mode (`.\build.cmd -packages`)
+  only when package references, packaging or release readiness are affected;
+  an unpublished WARP package is a package-mode gap, not a source-mode failure.
 - Use the root `.\build.cmd` / `.\build.ps1` for build validation (for example,
   `.\build.cmd -test`). MSBuild operations must explicitly enable the animated
   Terminal Logger and elapsed build times with `--tl:on` (`-tl:on` for

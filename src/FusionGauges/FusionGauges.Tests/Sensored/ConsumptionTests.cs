@@ -17,6 +17,22 @@ public sealed class ConsumptionTests
     private static readonly DateTimeOffset Origin = new(2026, 12, 11, 8, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void ReconnectedSessionDoesNotIntegrateFuelOrDistanceAcrossAnOutage()
+    {
+        ConsumptionTracker tracker = new();
+        tracker.Observe(Sample(0, speedKph: 36, rpm: 2000, fuelRate: 3.6));
+        tracker.Observe(Sample(1, speedKph: 36, rpm: 2000, fuelRate: 3.6));
+        tracker.ObserveDisconnected();
+        tracker.Observe(Sample(6, speedKph: 36, rpm: 2000, fuelRate: 3.6));
+        tracker.Observe(Sample(7, speedKph: 36, rpm: 2000, fuelRate: 3.6));
+
+        ConsumptionBlock session = Assert.IsType<ConsumptionBlock>(tracker.Session(double.NaN));
+        Assert.Equal(Origin, session.Start);
+        Assert.Equal(0.02, session.Kilometers, precision: 6);
+        Assert.Equal(0.002, session.Liters, precision: 6);
+    }
+
+    [Fact]
     public void SloshDoesNotTriggerButASettledRiseReportsOneFill()
     {
         FuelFillDetector detector = new(thresholdPercent: 5d, settleTime: TimeSpan.FromSeconds(60));

@@ -58,6 +58,8 @@ Use [ToolStrip icons/layout](../winforms-toolstrip-icons/SKILL.md) and
 WARP changes **only the navigation host**, not the category, picker, grouping,
 keyboard, draft-state or accessibility rules. `warp-app-services` owns persistence
 and dialog-service integration; do not dispose shared settings services from a page.
+For fitting a tabbed modal, follow [parented measurement and viewport sizing](../warp-fluent-tab-control/references/modal-sizing.md):
+measure settled content, never scale a Designer canvas into a scroll extent.
 
 ## Option control selection
 
@@ -118,7 +120,4 @@ not to repeat captions or announce every decorative label.
 1. Each category UserControl is a partial pair and roundtrips independently in the Designer. Navigation is not a styled native TabControl. WARP, if used, replaced only the host.
 2. Test large fonts/text scale, DPI and narrow viewports: editors, picker values,
    category headers and pinned actions remain readable or deliberately scrollable.
-   Load long values (deep OneDrive paths, URLs, notes) into every text editor: a
-   value must never widen a page or the dialog or add a horizontal scrollbar. See
-   [text values never size the layout](../winforms-high-dpi-fluent-layout/references/layout-rules.md#text-values-never-size-the-layout).
 3. Verify keyboard/screen-reader context and OK/Apply/Cancel/picker-cancel behavior.

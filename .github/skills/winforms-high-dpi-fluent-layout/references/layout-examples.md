@@ -1,139 +1,121 @@
 # Declarative adaptive layouts
 
+## Contents
+
+- [Canonical modal footer](#canonical-modal-footer)
+- [Resizable viewport](#resizable-viewport)
+- [Runtime minima](#runtime-minima)
+
 ## Canonical modal footer
 
-Use the same shell for initially content-sized and resizable modals. The Form
-does not autosize or scroll. Only the content viewport scrolls. A fixed footer
-contributes its preferred width, height, padding and right inset to measurement.
-The Percent row below is the viewport, not an empty spring.
+Profile for a non-resizable dialog: content-sized root, not an empty percent spring. The footer is an outer 2x2 table plus an inner equal-percent button table. The root is `Dock = Top` inside an `AutoScroll` form. `ClientSize` is a designer starting value, not a height constraint. Control fields follow the methods (`WFO3002`). `components` may stay at the top.
 
 ```csharp
 // InputDialog.cs
 public partial class InputDialog : Form
 {
+    public string InputValue => _txtInput.Text;
+
     public InputDialog()
     {
         InitializeComponent();
-        Sensored.UiSupport.DialogLayout.Attach(
-            this, _content, _footer, sizeToContent: true);
     }
 
     public InputDialog(string prompt) : this()
     {
-        _prompt.Text = prompt;
+        _lblPrompt.Text = prompt;
     }
-
-    public string InputValue => _input.Text;
 }
 ```
 
 ```csharp
 // InputDialog.Designer.cs
-#nullable disable
 partial class InputDialog
 {
-    private System.ComponentModel.IContainer components;
+    private System.ComponentModel.IContainer components = null;
 
     private void InitializeComponent()
     {
-        _root = new TableLayoutPanel();
-        _viewport = new Panel();
-        _content = new TableLayoutPanel();
-        _prompt = new Label();
-        _input = new TextBox();
-        _footer = new TableLayoutPanel();
-        _buttons = new TableLayoutPanel();
-        _ok = new Button();
-        _cancel = new Button();
+        _layoutPanel = new TableLayoutPanel();
+        _lblPrompt = new Label();
+        _txtInput = new TextBox();
+        _footerPanel = new TableLayoutPanel();
+        _footerSpacer = new Label();
+        _buttonPanel = new TableLayoutPanel();
+        _btnOK = new Button();
+        _btnCancel = new Button();
         SuspendLayout();
-        _root.SuspendLayout();
-        _viewport.SuspendLayout();
-        _content.SuspendLayout();
-        _footer.SuspendLayout();
-        _buttons.SuspendLayout();
-        _root.ColumnCount = 1;
-        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _root.RowCount = 2;
-        _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _root.Dock = DockStyle.Fill;
-        _root.Controls.Add(_viewport, 0, 0);
-        _root.Controls.Add(_footer, 0, 1);
-        _viewport.Dock = DockStyle.Fill;
-        _viewport.AutoScroll = true;
-        _content.Padding = new Padding(12);
-        _viewport.Controls.Add(_content);
-        _content.AutoSize = true;
-        _content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _content.Dock = DockStyle.Top;
-        _content.ColumnCount = 1;
-        _content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _content.RowCount = 2;
-        _content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _content.Controls.Add(_prompt, 0, 0);
-        _content.Controls.Add(_input, 0, 1);
-        _prompt.AutoSize = true;
-        _prompt.Dock = DockStyle.Fill;
-        _prompt.Margin = new Padding(3, 3, 3, 12);
-        _prompt.Text = "Enter the name to use\nfor this recording:";
-        _input.Dock = DockStyle.Fill;
-        _input.AccessibleName = "Recording name";
-        _input.TabIndex = 0;
-        _footer.AutoSize = true;
-        _footer.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _footer.Dock = DockStyle.Fill;
-        _footer.Padding = new Padding(12);
-        _footer.ColumnCount = 2;
-        _footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _footer.RowCount = 1;
-        _footer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _footer.Controls.Add(_buttons, 1, 0);
-        _buttons.AutoSize = true;
-        _buttons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _buttons.Dock = DockStyle.Fill;
-        _buttons.ColumnCount = 2;
-        _buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        _buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-        _buttons.RowCount = 1;
-        _buttons.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _buttons.Controls.Add(_ok, 0, 0);
-        _buttons.Controls.Add(_cancel, 1, 0);
-        _ok.AutoSize = true;
-        _ok.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _ok.Dock = DockStyle.Fill;
-        _ok.Padding = new Padding(12, 4, 12, 4);
-        _ok.Text = "OK";
-        _ok.DialogResult = DialogResult.OK;
-        _ok.TabIndex = 0;
-        _cancel.AutoSize = true;
-        _cancel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _cancel.Dock = DockStyle.Fill;
-        _cancel.Padding = new Padding(12, 4, 12, 4);
-        _cancel.Text = "Cancel";
-        _cancel.DialogResult = DialogResult.Cancel;
-        _cancel.TabIndex = 1;
-        AcceptButton = _ok;
-        CancelButton = _cancel;
-        AutoScaleDimensions = new SizeF(7F, 15F);
+        _layoutPanel.SuspendLayout();
+        _footerPanel.SuspendLayout();
+        _buttonPanel.SuspendLayout();
+        _layoutPanel.AutoSize = true;
+        _layoutPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _layoutPanel.ColumnCount = 1;
+        _layoutPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _layoutPanel.Controls.Add(_lblPrompt, 0, 0);
+        _layoutPanel.Controls.Add(_txtInput, 0, 1);
+        _layoutPanel.Controls.Add(_footerPanel, 0, 2);
+        _layoutPanel.SetColumnSpan(_footerPanel, _layoutPanel.ColumnCount);
+        _layoutPanel.Dock = DockStyle.Top;
+        _layoutPanel.RowCount = 3;
+        _layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _layoutPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _lblPrompt.AutoSize = true;
+        _lblPrompt.Text = "Prompt:";
+        _txtInput.Dock = DockStyle.Fill;
+        _footerPanel.AutoSize = true;
+        _footerPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _footerPanel.ColumnCount = 2;
+        _footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _footerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _footerPanel.Controls.Add(_footerSpacer, 1, 0);
+        _footerPanel.Controls.Add(_buttonPanel, 1, 1);
+        _footerPanel.Dock = DockStyle.Fill;
+        _footerPanel.RowCount = 2;
+        _footerPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _footerPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _footerSpacer.AutoSize = true;
+        _footerSpacer.Dock = DockStyle.Fill;
+        _footerSpacer.Margin = new Padding(0, 5, 0, 5);
+        _footerSpacer.Text = "";
+        _buttonPanel.AutoSize = true;
+        _buttonPanel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _buttonPanel.ColumnCount = 2;
+        _buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        _buttonPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        _buttonPanel.Controls.Add(_btnOK, 0, 0);
+        _buttonPanel.Controls.Add(_btnCancel, 1, 0);
+        _buttonPanel.Dock = DockStyle.Fill;
+        _buttonPanel.RowCount = 1;
+        _buttonPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _btnOK.AutoSize = true;
+        _btnOK.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _btnOK.DialogResult = DialogResult.OK;
+        _btnOK.Dock = DockStyle.Fill;
+        _btnOK.Margin = new Padding(3, 0, 3, 0);
+        _btnOK.Text = "OK";
+        _btnCancel.AutoSize = true;
+        _btnCancel.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _btnCancel.DialogResult = DialogResult.Cancel;
+        _btnCancel.Dock = DockStyle.Fill;
+        _btnCancel.Margin = new Padding(3, 0, 3, 0);
+        _btnCancel.Text = "Cancel";
+        AcceptButton = _btnOK;
         AutoScaleMode = AutoScaleMode.Font;
-        AutoScroll = false;
-        AutoSize = false;
-        ClientSize = new Size(420, 220);
+        AutoScroll = true;
+        CancelButton = _btnCancel;
+        ClientSize = new Size(360, 140);
+        Controls.Add(_layoutPanel);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        StartPosition = FormStartPosition.CenterParent;
-        Controls.Add(_root);
-        _buttons.ResumeLayout(false);
-        _buttons.PerformLayout();
-        _footer.ResumeLayout(false);
-        _footer.PerformLayout();
-        _content.ResumeLayout(false);
-        _content.PerformLayout();
-        _viewport.ResumeLayout(false);
-        _root.ResumeLayout(false);
+        Name = "InputDialog";
+        Text = "Input";
+        _buttonPanel.ResumeLayout(false);
+        _footerPanel.ResumeLayout(false);
+        _layoutPanel.ResumeLayout(false);
+        _layoutPanel.PerformLayout();
         ResumeLayout(false);
         PerformLayout();
     }
@@ -144,61 +126,142 @@ partial class InputDialog
         {
             components.Dispose();
         }
-
         base.Dispose(disposing);
     }
 
-    private TableLayoutPanel _root;
-    private Panel _viewport;
-    private TableLayoutPanel _content;
-    private Label _prompt;
-    private TextBox _input;
-    private TableLayoutPanel _footer;
-    private TableLayoutPanel _buttons;
-    private Button _ok;
-    private Button _cancel;
+    private TableLayoutPanel _layoutPanel;
+    private Label _lblPrompt;
+    private TextBox _txtInput;
+    private TableLayoutPanel _footerPanel;
+    private Label _footerSpacer;
+    private TableLayoutPanel _buttonPanel;
+    private Button _btnOK;
+    private Button _btnCancel;
 }
 ```
 
-This repository's helper is not a framework API. In another app reuse an
-equivalent existing service or implement the measurement contract described in
-[layout-rules.md](layout-rules.md). Static composition must stay in the Designer.
+A caption longer than 30 characters gets a strategic `\n` in `Text`. Three buttons use `33.33333F` columns, not a flow panel. Vertical top-aligned buttons transpose the inner panel to N AutoSize rows and keep the outer nest. Working-area capping belongs in the main partial after placement, not in `InitializeComponent`. See [layout-rules.md](layout-rules.md).
+
+Usage keeps the runtime overload: `using InputDialog dialog = new InputDialog("Enter name:");`.
 
 ## Resizable viewport
 
-A working view can occupy a Percent row and stretch with all-side anchors.
-Declare its minimum useful client area first: rows/columns for a list or tree,
-several lines for a multiline editor, or a domain-specific document canvas.
-With no demand, a passively stretched view can collapse when measured.
+A resizable form uses `Dock = Fill` on the root. Bounded inputs use AutoSize rows, then one empty Percent 100 spring, then the AutoSize footer row. The footer is still the nested pair above, column 0, spanning every column.
 
-Do not put the footer into that inner layout. Its AutoSize row belongs to the
-outer shell. On small screens the content scrolls while actions remain visible.
-If actions cannot fit across, use a measured multi-row footer outside scrolling.
+A grid or tab viewport that must fill spare height is that single Percent row. Do not add another Percent 100 row in front of the footer. Two 100% rows split the client and can halve the grid. Do not set the grid row to AutoSize so an empty spring can exist. Nest the viewport in one content region if the page also needs a gap. A content-sized dialog has no spring. Do not leave `InitializeComponent` in the logic partial.
 
 ## Runtime minima
 
-`src\Shared\DialogLayout.cs` is linked into both applications. It measures after
-the app font and DPI settle, replacing previous computed minima from a captured
-design baseline rather than adding to them:
+Editor minimum widths run in the main partial after font and layout have settled. Call `EditorWidths.Apply(root)`. It is not serialized. The callable API is that one method.
 
-- NumericUpDown: call preferred sizing but compensate for the .NET 11 regression
-  with both formatted range endpoints, sign, separators, decimals, spin buttons
-  and PreferredHeight. DomainUpDown uses its longest item.
-- Treat native editors as leaves. UpDownBase is a ContainerControl, but its
-  private text edit must not acquire an independent application minimum.
-- Empty single-line text fields need a chosen text capacity; masked fields must
-  also fit their mask. ComboBoxes need room for choices and drop-down chrome.
-- Multiline editors, lists, trees, grids and custom document controls must request
-  a minimum working area and still expand when extra room is available.
-- Measure nested content tables bottom-up, independently of the constrained
-  viewport. Preserve the resulting minimum inside scrolling, not on the Form.
-- Put insets on the inner table and maintain AutoScrollMinSize for Dock=Fill
-  working views. Confirm edge controls actually scroll fully into view.
-- Measure the footer separately, include insets/margins and nonclient chrome
-  exactly once, reserve other pinned rows, then clamp outer bounds to the owner's
-  WorkingArea.
+Do not derive chrome from `GetPreferredSize`, from `child.Text`, or from the previous `MinimumSize.Width`. `GetPreferredSize` applies `MinimumSize`, so a filled or already-minimum control undercounts chrome and the next pass can grow. Do not construct a probe control: its `DeviceDpi` can be the system DPI rather than the host. Do not clear live `Text`. Measure capacity with `TextRenderer.MeasureText` and the control's settled `Font` only. Do not multiply that font by `DeviceDpi`.
 
-Repeat after font/DPI/content changes and monitor moves. Preserve valid restored
-resizable bounds rather than overriding user sizing. Test actual geometry and
-client readability at 10/18/24/36 pt, all options pages, small viewports and after
-scrolling. Checking AutoScroll or AutoSize properties alone is not validation.
+Chrome is the realized non-client difference, not the allocated width. `TextBox` and `MaskedTextBox` use `Width - ClientSize.Width`. `NumericUpDown` uses `Width -` the inner `TextBoxBase.ClientSize.Width`, which includes the buttons. Walk `Controls`; do not use reflection. `ComboBox` has no separate public button metric, so add `PreferredHeight` as the font-native chrome allowance. A 1..100 `NumericUpDown` measures `"WWWW"` because 100 has three integer digits plus one air `W`. A masked editor measures the longer of `TextCapacity` and `Mask`, so a long date or currency mask is not stuck at six `W`s. `IntegerDigits` divides the truncated value while it is outside -10..10. It does not call `decimal.Abs`, which overflows `decimal.MinValue`. A non-positive measured width throws rather than leaving the previous minimum.
+
+Matched editors are leaves. Do not set a minimum on the up-down edit or a combo's inner child. Replace `MinimumSize.Width`. Never add to the previous width. If the client width is still 0, chrome is 0 rather than a guessed constant. Apply again after the handle and layout exist. `PreferredSize` is read-only. A specialized masked editor may override `GetPreferredSize` and `SetBoundsCore` instead of joining a new base class.
+
+```csharp
+internal static class EditorWidths
+{
+    public const string TextCapacity = "WWWWWW";
+
+    public static void Apply(Control root)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        Visit(root);
+    }
+
+    private static void Visit(Control parent)
+    {
+        foreach (Control child in parent.Controls)
+        {
+            switch (child)
+            {
+                case NumericUpDown numeric:
+                    AssignWidth(numeric, NumericWidth(numeric));
+                    break;
+                case ComboBox combo:
+                    AssignWidth(combo, Measure(combo, TextCapacity) + combo.PreferredHeight);
+                    break;
+                case MaskedTextBox masked:
+                    int capacity = Math.Max(TextCapacity.Length, masked.Mask.Length);
+                    AssignWidth(masked, Measure(masked, new string('W', capacity)) + HorizontalChrome(masked));
+                    break;
+                case TextBox box:
+                    AssignWidth(box, Measure(box, TextCapacity) + HorizontalChrome(box));
+                    break;
+                default:
+                    Visit(child);
+                    break;
+            }
+        }
+    }
+
+    private static void AssignWidth(Control child, int width)
+    {
+        if (width <= 0)
+        {
+            throw new InvalidOperationException("The input width measurement must be positive.");
+        }
+
+        child.MinimumSize = new Size(width, child.MinimumSize.Height);
+    }
+
+    private static int Measure(Control child, string sample)
+        => TextRenderer.MeasureText(sample, child.Font).Width;
+
+    private static int HorizontalChrome(Control child)
+    {
+        if (child.ClientSize.Width <= 0)
+        {
+            return 0;
+        }
+
+        return Math.Max(0, child.Width - child.ClientSize.Width);
+    }
+
+    private static int NumericWidth(NumericUpDown numeric)
+    {
+        int digits = Math.Max(IntegerDigits(numeric.Minimum), IntegerDigits(numeric.Maximum));
+        int count = digits + 1;
+        if (numeric.Minimum < 0)
+        {
+            count++;
+        }
+
+        string sample = new string('W', count);
+        if (numeric.DecimalPlaces > 0)
+        {
+            sample = sample + "." + new string('W', numeric.DecimalPlaces);
+        }
+
+        return Measure(numeric, sample) + NumericChrome(numeric);
+    }
+
+    private static int NumericChrome(NumericUpDown numeric)
+    {
+        foreach (Control child in numeric.Controls)
+        {
+            if (child is TextBoxBase edit && edit.ClientSize.Width > 0)
+            {
+                return Math.Max(0, numeric.Width - edit.ClientSize.Width);
+            }
+        }
+
+        return 0;
+    }
+
+    private static int IntegerDigits(decimal value)
+    {
+        decimal whole = decimal.Truncate(value);
+        int digits = 1;
+        while (whole >= 10m || whole <= -10m)
+        {
+            whole /= 10m;
+            digits++;
+        }
+
+        return digits;
+    }
+}
+```

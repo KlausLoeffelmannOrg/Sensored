@@ -101,7 +101,7 @@ Capture a detached options snapshot, edit a copy, validate it and apply
 | Group | Relevant properties |
 | --- | --- |
 | Appearance/input | `Font`, `AutoWrap`, `ReadOnly`, `EmojiAutoDisplay`, `BorderStyle`, `ScrollBars`, `VerticalScrollBarMode` |
-| Cursor/alignment | `SmoothSnapStrategy`, `SmoothSnapSpeed`, `CaretTypingPause`, `CaretBlinkHalfPeriod`, `CursorMovementStyle`, `CursorHighlightWhenUnfocused`, `CursorHighlightOnFocus`, `CursorHighlightLevel` |
+| Cursor/scrolling | `ScrollBounceEnabled`, `ScrollSnapPointProvider`, `CaretTypingPause`, `CaretBlinkHalfPeriod`, `CursorMovementStyle`, `CursorHighlightWhenUnfocused`, `CursorHighlightOnFocus`, `CursorHighlightLevel` |
 | Completion | `AutoCompleteEnabled`, `MinPrecedingCharsSuggestionRequestSensitivity`, `MinTimeSuggestionRequestSensitivity`, `SuggestionFontStyle`, `SuggestionOpacity`, `SuggestionColor` |
 | Spelling | `SpellCheckEnabled`, `SpellCheckCulture`, `SpellChecker`, `SpellingOverviewMarkersEnabled`, `SpellingContextMenuEnabled`, `SpellingUnderlineAmplitude`, `SpellingUnderlineColor` |
 | Document editors only | `ShowLineNumbers`, `ShowIndicatorMargin`, `GutterPreviewDelay`, `DocumentEncodingKind`, `DocumentNewLineConvention`, `AutoFormatJson` |

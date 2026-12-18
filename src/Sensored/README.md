@@ -773,8 +773,10 @@ and fuel polls. Speed targets a 50-ms cycle, but actual cadence depends on adapt
 time. The 50-ms target is not a 200-ms response deadline: mixed polling allows the normal
 five-second command timeout, so ordinary BLE/ECU latency does not tear down a healthy session.
 Absent replies still time out and reconnect instead of blocking indefinitely or
-reusing late replies. Disconnects trigger a five-second targeted retry delay; terminal cleanup errors
-are surfaced and cannot be replaced by a new connection in the same app instance.
+reusing late replies. After a BlueDriver command timeout on a connection that reported valid speed,
+the first targeted retry starts one second after cleanup instead of five. Failed startup attempts
+keep the five-second delay. **Raw OBD2** includes connection status and the failed command on
+timeouts. Terminal cleanup errors are surfaced and require restarting the app.
 
 Once OBD has connected, three stacked instruments occupy the left half of the
 existing map content area; the map keeps its zoom control and takes the right half. Temporary
@@ -816,10 +818,11 @@ tracking device; missing manufacturer/model values of that profile are filled fr
 decoded VIN, never overwriting what you entered. When VIN, manufacturer and model are
 all known for a new car, its profile is created automatically. Otherwise (no VIN, or
 offline/undecodable model), choose an existing car or create one; the dialog is
-prefilled with whatever was identified. An unidentified connection asks again
-after reconnecting, since one adapter may be moved between cars. Cancel leaves fuel
-tracking unassigned; it never silently writes into the previous car. Configure profiles
-only while parked or through a passenger.
+prefilled with whatever was identified. A reconnect to the same adapter in less than one
+minute resumes the selected profile and its consumption session without integrating speed or
+fuel-flow samples across the gap. A different VIN, a longer outage, or a new connection after changing
+adapter settings requires normal profile resolution. Cancel leaves fuel tracking unassigned.
+Configure profiles only while parked or through a passenger.
 
 Open **Tools > Options > Fuel > Car profiles and shared fuel folder...** to manage the
 selection and storage folder. The default is `Apps\Sensored\Vehicles` beneath an

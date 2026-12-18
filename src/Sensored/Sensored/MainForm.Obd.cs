@@ -170,6 +170,7 @@ public partial class MainForm
             }
 
             _obdSource = null;
+            _profileConnectionGeneration = null;
             OnObdTelemetryReceived(source.Latest with { Connected = false });
         }
     }
