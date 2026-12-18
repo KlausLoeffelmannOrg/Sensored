@@ -35,4 +35,4 @@ Do not implement UI from this file.
 
 ## Validation
 
-The decision guide's selected owners were opened. Every new Form, dialog, and UserControl meets the baseline. A successful build is not a Designer round-trip.
+The decision guide's selected owners were opened. Every new or refactored Form, dialog, and UserControl meets the baseline. A successful build is not a Designer round-trip.

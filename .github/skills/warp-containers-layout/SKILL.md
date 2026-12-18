@@ -1,143 +1,193 @@
 ---
-name: warp-containers-layout
+name: warptoolkit-containers-layout
 description: >-
-  Configures WARP adorner borders, validation flashes and per-cell control styles,
-  or adds transparent/click-through overlays. Diagnoses shadowed panel properties,
-  automatic cell adjustments and window-handle recreation.
-metadata:
-  source: "WARP src\\WarpToolkit.WinForms\\Containers"
+  Use this skill for WarpToolkit.WinForms container and layout controls:
+  FluentTabControl, AdornerPanel, AdornerTableLayoutPanel, and TransparentPanel,
+  including adorned grid layouts, per-cell styles, and click-through overlays.
+  For FluentTabControl's one-UserControl-per-tab sizing and scrolling rules, use
+  warp-fluent-tab-control.
 ---
 
-# Adorners and overlays
+# WarpToolkit.WinForms Containers & Layout
 
-## Critical constraints
+## Package Dependencies
 
-- **Shared field/group/modal layout belongs to `winforms-high-dpi-fluent-layout`.**
-  Apply its rules by reference — the layout SKILL's TLP/label/editor rules plus
-  [canonical modal footer](../winforms-high-dpi-fluent-layout/references/layout-examples.md#canonical-modal-footer)
-  and [resizable viewport](../winforms-high-dpi-fluent-layout/references/layout-examples.md#resizable-viewport)
-  — not its older one-file Form samples; adornment does not replace them.
-- Every Form/dialog/UserControl hosting these containers is a Designer pair with
-  a parameterless ctor (`warp-winforms-application-builder`).
-- Designer placement belongs to `winforms-designer-code`; runtime event/style
-  customization belongs outside InitializeComponent.
-- AdornerPanel BorderStyle and Padding shadow Panel members; use the concrete type.
-- TransparentPanel.TransparencyStyle changes recreate its handle. PassThrough must
-  remain enum value zero because CreateParams can run before field initializers.
+The following NuGet packages are necessary to add to the project.
+* Make sure, that existing packages use at least the NuGet versions stated below. 
+* Check references projects, for contradicting NuGet package definitions or versions, which need to be updated.
 
-## Layout contract WARP containers must respect
+```Markdown
+# NuGet Packages info
 
-Summary of the WinForms rules of record (do not re-derive; follow the anchors):
+* minimum Version: 0.9.324-preview.ge962db2903
+* Package(s) required for this skill:
+  - WarpToolkit.WinForms
+```
 
-- **Command footer** — never a `FlowLayoutPanel` (FlowLayout stays for flowing
-  content). Nested TLP: outer 2 cols (100% + AutoSize) × 2 AutoSize rows, outer
-  and inner `AutoSize` + `GrowAndShrink`; empty spacer Label row0/col1
-  (AutoSize, Dock Fill, Margin top/bottom 5); inner TLP row1/col1 Dock Fill,
-  one AutoSize row, N equal-percent columns; buttons Dock Fill, AutoSize,
-  GrowAndShrink; captions >30 chars wrap deliberately. Vertical command stacks
-  transpose the same schema. Outer footer spans all root columns in the
-  root's AutoSize footer row.
-- **Root rows** — autosized dialog: all rows AutoSize. Resizable root: exactly
-  one Percent spring row before the footer. If a content viewport (grid, tab
-  host, AdornerTableLayoutPanel) already owns the Percent row, that row *is*
-  the spring — do not add a second Percent100 beside it (it halves the
-  viewport); contain extra content in a nested region or cap the spring with
-  a deliberate percentage.
-- **GroupBox chain** — GroupBox Dock Fill, AutoSize, GrowAndShrink with a sole
-  inner TLP configured the same; `AdornerPanel`/`AdornerTableLayoutPanel`
-  follow the same preferred-size chain.
-- **Scaling root** — the Form owns `AutoScaleMode.Font`; adorned regions inside
-  hosted UserControls are `AutoScaleMode.Inherit` with no own `Font`.
-- **Adaptive input minima** — no reflection; during font-settled layout
-  pattern-match `TextBox`/`NumericUpDown`/`ComboBox`/`MaskedTextBox` recursively
-  and set `MinimumSize` from expected character capacity + chrome measured on
-  the settled font, not from the current (growing) size
-  (`warp-input-controls`).
+Container and layout controls from `WarpToolkit.WinForms`. These are
+**Designer-droppable** controls; everything in `InitializeComponent` must follow
+the strict Designer rules (see the `winforms-designer-code` skill): backing
+fields, no helpers/lambdas/object-initializers/control-flow.
+
+> **Source of truth:** signatures below were verified against the WARP repo
+> source in `src/WarpToolkit.WinForms/Containers/`. Document only what exists.
+
+## FluentTabControl
+
+`FluentTabControl : Panel` — namespace `WarpToolkit.WinForms.Containers`.
+A modern tab control whose header strip is a `MenuStrip` rendered with rounded
+corners (dark/light selected by `Application.IsDarkModeEnabled`).
+
+| Member | Signature |
+|--------|-----------|
+| ctor | `FluentTabControl()` |
+| `AddTab` | `void AddTab(string tabPageTitle, ContainerControl tabContent)` |
+| `CurrentTabIndex` | `int { get; set; }` |
+| `CurrentTab` | `Control? { get; }` |
+| `Tabs` | `IEnumerable<Panel> { get; }` (the page hosts) |
+| `TabChanged` | `event EventHandler?` |
+
+Critical detail: `AddTab` takes a **`ContainerControl`** (intended: one
+`UserControl` per tab). Internally it wraps the content in a `Panel` page,
+`Dock = Fill`s it, and adds a header menu item. There is no `TabPage` type.
+
+```csharp
+// Regular code (NOT InitializeComponent) — runtime wiring after construction.
+protected override void OnLoad(EventArgs e)
+{
+    base.OnLoad(e);
+    _fluentTab.AddTab("Chat", _chatView);          // _chatView : UserControl
+    _fluentTab.AddTab("Settings", _settingsView);  // _settingsView : UserControl
+}
+```
+
+`OnFontChanged` bumps the header font by 1pt automatically. For the full
+sizing/scrolling rules of tab content, see the dedicated
+`warp-fluent-tab-control` skill.
+
+**Designer:** `InitializeComponent` may instantiate the field, set `Dock`,
+`Size`, `Anchor`, and add it to `Controls`. **Never call `AddTab` from
+`InitializeComponent`** — it adds runtime state the Designer parser cannot
+round-trip.
 
 ## AdornerPanel
 
-WarpToolkit.WinForms.Containers.Adorners:
-`AdornerPanel : Panel, ILayoutDefinitionProvider`.
-OptimizedDoubleBuffer/ResizeRedraw enabled.
+`AdornerPanel : Panel, ILayoutDefinitionProvider` — namespace
+`WarpToolkit.WinForms.Containers.Adorners`. A panel that paints a border/padding
+"adornment" around its content and can flash an error signal. The constructor
+calls `SetStyle(OptimizedDoubleBuffer | ResizeRedraw, true)`.
 
-| Member | Contract/default |
-|---|---|
-| LayoutDefinition | string, e.g. `"Auto, *, Auto"` |
-| ControlPadding | int, 10 |
-| BorderStyle | new AdornerBorderStyle, Modern |
-| BorderColor / BorderThickness | Color / int, thickness 1 |
-| Orientation | System.Windows.Forms.Orientation, not LayoutOrientation.Grid |
-| Padding | new Padding |
-| ToolStripVisibilitySize / ToolStrip | int; >15 materializes optional ToolStrip; nullable getter |
-| ErrorSignalingDuration | int |
-| SignalError / SignalErrorAsync / ResetSignal | flash/clear validation border |
+| Member | Signature / notes |
+|--------|-------------------|
+| `LayoutDefinition` | `string { get; set; }` (e.g. `"Auto, *, Auto"`) |
+| `ControlPadding` | `int { get; set; }` (default 10) |
+| `BorderStyle` | `new AdornerBorderStyle { get; set; }` (default `Modern`) |
+| `BorderColor` | `Color { get; set; }` |
+| `BorderThickness` | `int { get; set; }` (default 1) |
+| `Orientation` | `Orientation { get; set; }` |
+| `Padding` | `new Padding { get; set; }` |
+| `ToolStripVisibilitySize` | `int { get; set; }` — `> 15` materializes the optional `ToolStrip` |
+| `ToolStrip` | `ToolStrip? { get; }` |
+| `ErrorSignalingDuration` | `int { get; set; }` |
+| `SignalError()` / `SignalErrorAsync()` / `ResetSignal()` | flash/clear the error border |
+| events | `LayoutDefinitionChanged`, `ControlPaddingChanged`, `BorderStyleChanged`, `BorderThicknessChanged`, `OrientationChanged`, `ErrorSignalingDurationChanged`, `ToolStripVisibilitySizeChanged` |
 
-Changed events: LayoutDefinition, ControlPadding, BorderStyle, BorderThickness,
-Orientation, ErrorSignalingDuration and ToolStripVisibilitySize.
-AdornerBorderStyle values None=0, Classic=1, Modern=2.
+`AdornerBorderStyle` enum: `None = 0`, `Classic = 1`, `Modern = 2`.
 
 ```csharp
-adorner.BorderStyle = AdornerBorderStyle.Modern;
-adorner.BorderThickness = 1;
-adorner.ControlPadding = 8;
-await adorner.SignalErrorAsync();
+// Regular code, not InitializeComponent.
+_adornerPanel.BorderStyle = AdornerBorderStyle.Modern;
+_adornerPanel.BorderThickness = 1;
+_adornerPanel.ControlPadding = 8;
+
+// Flash the border when validation fails:
+await _adornerPanel.SignalErrorAsync();
 ```
 
-## AdornerTableLayoutPanel and styles
+## AdornerTableLayoutPanel
 
-`AdornerTableLayoutPanel : TableLayoutPanel, ISupportInitialize` paints cell borders
-and can adjust hosted controls using AutoApplyControlAdjustments.
-DefaultStyle plus type defaults: DefaultTextBoxStyle, DefaultMultilineTextBoxStyle,
-DefaultLabelStyle, DefaultAutoSizeLabelStyle, DefaultComboBoxStyle,
-DefaultCheckBoxStyle, DefaultButtonStyle, DefaultPictureBoxStyle.
-BeginInit/EndInit support initialization batching.
+`AdornerTableLayoutPanel : TableLayoutPanel, ISupportInitialize` — same
+namespace. A `TableLayoutPanel` that paints a consistent **per-cell** adornment
+and can auto-apply margin/anchoring/etc. to hosted controls based on a default
+style chosen by the control type. The constructor calls
+`SetStyle(OptimizedDoubleBuffer | AllPaintingInWmPaint | UserPaint | ResizeRedraw, true)`.
 
-CreateDefaultStyleInstance receives Control and writable nullable Style. Replace
-the selected style in that event for per-control adjustments, while preserving
-the shared layout's anchor/dock/autosize contracts.
+| Member | Signature |
+|--------|-----------|
+| `AutoApplyControlAdjustments` | `bool { get; set; }` |
+| `DefaultStyle` | `AdornerCellStyle { get; set; }` |
+| `DefaultTextBoxStyle` / `DefaultMultilineTextBoxStyle` | `AdornerCellStyle { get; set; }` |
+| `DefaultLabelStyle` / `DefaultAutoSizeLabelStyle` | `AdornerCellStyle { get; set; }` |
+| `DefaultComboBoxStyle` / `DefaultCheckBoxStyle` | `AdornerCellStyle { get; set; }` |
+| `DefaultButtonStyle` / `DefaultPictureBoxStyle` | `AdornerCellStyle { get; set; }` |
+| `BeginInit()` / `EndInit()` | `ISupportInitialize` |
+| `CreateDefaultStyleInstance` | `event EventHandler<CreateDefaultStyleInstanceEventArgs>?` — override the chosen style per control |
 
-AdornerCellStyle is a mutable record with constructor:
-`(AutoPropertyApplySettings PropertyApplySettings, AdornerBorderStyle CellBorderStyle,
-AnchorStyles CellContentAnchoring, Padding? AdornerCellPadding = default,
-Padding? AdornerCellMargin = default, Color CellBorderColor = default)`.
-Mutable properties additionally include AdornerLineWidth (2),
-AutoApplyControlProperties, CellBorderStyle/Color/ContentAnchoring, margin/padding.
-Default border color is Blue in dark mode, DarkBlue in light.
+`CreateDefaultStyleInstanceEventArgs` exposes `Control Control { get; }` and
+`AdornerCellStyle? Style { get; set; }` (set it to override).
 
-AutoPropertyApplySettings flags:
-None=0, Margin=1, Anchoring=2, AutoSize=4, Borderstyle=8, RenderStyle=16.
-Do not let automatic adjustments silently override canonical single-line anchors.
-The panel enables OptimizedDoubleBuffer/AllPaintingInWmPaint/UserPaint/ResizeRedraw;
-keep heavy work out of paint callbacks.
+### AdornerCellStyle
 
-The shared GridLayouting vocabulary also includes LayoutSizeType.Star/Absolute
-and LayoutAlignment.Start/Center/End/Fill; inspect the applicable API instead of
-assigning those unrelated types to AdornerPanel.Orientation.
+`public record class AdornerCellStyle(AutoPropertyApplySettings PropertyApplySettings, AdornerBorderStyle CellBorderStyle, AnchorStyles CellContentAnchoring, Padding? AdornerCellPadding = default, Padding? AdornerCellMargin = default, Color CellBorderColor = default)`.
+Public mutable properties: `AdornerCellMargin`, `AdornerCellPadding`,
+`AdornerLineWidth` (default 2), `AutoApplyControlProperties`, `CellBorderStyle`,
+`CellBorderColor`, `CellContentAnchoring`. The default border color is
+DarkMode-aware (`Color.Blue` in dark, `Color.DarkBlue` in light).
+
+`AutoPropertyApplySettings` is a `[Flags]` enum:
+`None = 0, Margin = 1, Anchoring = 2, AutoSize = 4, Borderstyle = 8, RenderStyle = 16`.
+
+```csharp
+// Customize a single control's adornment style at add-time:
+_adornerTable.CreateDefaultStyleInstance += OnCreateDefaultStyle;
+
+private void OnCreateDefaultStyle(object? sender, CreateDefaultStyleInstanceEventArgs e)
+{
+    if (e.Control is TextBox)
+    {
+        e.Style = new AdornerCellStyle(
+            AutoPropertyApplySettings.Margin | AutoPropertyApplySettings.Anchoring,
+            AdornerBorderStyle.Modern,
+            AnchorStyles.Left | AnchorStyles.Right);
+    }
+}
+```
 
 ## TransparentPanel
 
-Package WarpToolkit.WinForms; unusual namespace **WinForms.PowerTools.Controls**.
-TransparentPanel derives Control, enables Opaque style and paints nothing over its
-parent. TransparencyStyle: PassThrough=0, SneezeGuard=1, Interactive=2.
-CreateParams removes WS_CLIPCHILDREN/SIBLINGS, adds WS_EX_TRANSPARENT unless
-Interactive and WS_DISABLED for SneezeGuard/PassThrough. Do not infer arbitrary
-alpha composition or use handle recreation on an animation hot path.
+`TransparentPanel : Control` — namespace `WinForms.PowerTools.Controls` (note the
+distinct namespace). A panel that paints nothing over its parent and can be
+configured for click-through, a modal "sneeze guard", or interactive overlay.
 
-## Conditional references and final checks
+| Member | Signature |
+|--------|-----------|
+| ctor | `TransparentPanel()` — calls `SetStyle(ControlStyles.Opaque, true)` |
+| `TransparencyStyle` | `TransparencyStyle { get; set; }` |
 
-Read `warp-fluent-tab-control` for tabs (their API/layout is not owned here),
-`winforms-rendering` for custom paint/theming and
-`winforms-custom-and-usercontrols` when authoring a new container.
+`TransparencyStyle` enum: `PassThrough = 0`, `SneezeGuard = 1`, `Interactive = 2`.
 
-## Final checks
+Behavior (from overridden `CreateParams`): removes `WS_CLIPCHILDREN/SIBLINGS`;
+adds `WS_EX_TRANSPARENT` unless `Interactive`; adds `WS_DISABLED` for
+`SneezeGuard`/`PassThrough`.
 
-1. Automatic cell adjustment preserves the canonical layout contract (footer,
-   single spring row, GroupBox chain, `Inherit` hosted views).
-2. Shadowed members and transparency style are accessed through correct types.
-3. Validation/overlay lifetime and runtime repaint/handle effects are explicit.
+## DarkMode & High-DPI notes
 
-## References
+- `FluentTabControl`'s header renderer and `AdornerCellStyle`'s default border
+  color react to `Application.IsDarkModeEnabled` (.NET 9+) automatically — do
+  not hard-code colors.
+- These controls do not override `AutoScaleMode`. Host them inside a
+  `UserControl`/`Form` with `AutoScaleMode = AutoScaleMode.Font` and let layout
+  scale per the `winforms-high-dpi-fluent-layout` guidance.
 
-- Detailed member tables and samples: [references/api.md](references/api.md)
-- Package versions: [versions.md](../warp-api-decision-guide/references/versions.md) (project pin wins; never guess "latest")
-- Compatibility alias: `warptoolkit-containers-layout` routes here; do not load both.
+## Common gotchas
+
+- **`PassThrough` must stay the enum zero value** for `TransparencyStyle`:
+  `CreateParams` can be queried before field initializers run, so the default
+  (0) is read before any field is set. Do not reorder the enum.
+- Changing `TransparentPanel.TransparencyStyle` **recreates the window handle**
+  at runtime — avoid toggling it on a hot path.
+- `AdornerPanel.BorderStyle` and `Padding` are declared `new` (they shadow
+  `Panel` members with the adorner-aware versions). Reference them through the
+  `AdornerPanel` type, not a `Panel` base reference.
+- `AdornerTableLayoutPanel` paints with `UserPaint` — keep heavy work out of
+  `OnCellPaint`/`OnPaintBackground`.

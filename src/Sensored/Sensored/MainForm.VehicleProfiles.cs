@@ -12,12 +12,13 @@ public partial class MainForm
     private const string VehicleDeviceKey = "Consumption.TrackingDeviceId";
     private const string LegacyVehicleKey = "Consumption.LegacyImportedVehicle";
     private const string LegacyTankOverrideKey = "Consumption.UnassignedTankCapacityOverrideLiters";
+    private static readonly TimeSpan s_profileReconnectWindow = TimeSpan.FromMinutes(1);
     private VehicleProfileStore? _vehicleStore;
     private VehicleProfile? _vehicleProfile;
     private VehicleFuelState _vehicleFuelState = new();
     private string _vehicleDeviceId = string.Empty;
     private string? _vehicleFolder;
-    private bool _profileConnectionObserved;
+    private long? _profileConnectionGeneration;
     private bool _profileSelectionAttempted;
     private bool _activeProfileForConnection;
     private bool _vehicleProfileDialogOpen;
@@ -55,19 +56,30 @@ public partial class MainForm
     {
         if (!snapshot.Connected)
         {
-            _profileConnectionObserved = false;
-            _profileSelectionAttempted = false;
             return _vehicleProfile is not null;
         }
 
-        if (!_profileConnectionObserved)
+        if (_profileConnectionGeneration != snapshot.ConnectionGeneration)
         {
-            _profileConnectionObserved = true;
-            _profileSelectionAttempted = false;
-            _activeProfileForConnection = false;
+            bool resume = _activeProfileForConnection
+                && _vehicleProfile is not null
+                && _profileConnectionGeneration is { } generation
+                && snapshot.ConnectionGeneration == generation + 1
+                && snapshot.ReconnectOutage is { } outage
+                && outage < s_profileReconnectWindow;
+
+            ObserveConsumptionDisconnected();
+            _profileConnectionGeneration = snapshot.ConnectionGeneration;
+            _activeProfileForConnection = resume;
+            _profileSelectionAttempted = resume;
         }
 
         if (_vehicleProfileDialogOpen || _fillPromptOpen)
+        {
+            return false;
+        }
+
+        if (_activeProfileForConnection && _vehicleProfile?.Vin is not null && snapshot.Vehicle is null)
         {
             return false;
         }
@@ -227,9 +239,11 @@ public partial class MainForm
             }
 
             _userSettings?.Flush();
-            // Manual selection is valid for this connection only, never for another unidentified car.
+            // Only a selection made on a live connection can carry across a brief reconnect.
             _profileSelectionAttempted = true;
-            _profileConnectionObserved = _obdSource?.Latest.Connected == true;
+            _profileConnectionGeneration = _obdSource?.Latest is { Connected: true } connected
+                ? connected.ConnectionGeneration
+                : null;
         }
         catch (Exception exception) when (IsVehicleStorageError(exception))
         {

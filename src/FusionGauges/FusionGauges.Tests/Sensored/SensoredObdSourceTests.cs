@@ -70,6 +70,8 @@ public sealed class SensoredObdSourceTests
         Assert.True(devices.LastOptions?.IncludeUnpaired == false);
         Assert.True(devices.LastOptions?.IncludeClassic == false);
         Transport first = Assert.Single(devices.Transports);
+        Assert.Equal(1, source.Latest.ConnectionGeneration);
+        Assert.Null(source.Latest.ReconnectOutage);
         first.StopReplies = true;
         await WaitUntilAsync(() => !source.Latest.Connected);
         Assert.True(source.Latest.Enabled);
@@ -77,6 +79,34 @@ public sealed class SensoredObdSourceTests
         Assert.Null(source.Latest.Speed);
         await WaitUntilAsync(() => source.Latest.Speed?.MetersPerSecond == 10d && devices.Transports.Count == 2);
         Assert.Equal(10d, source.Latest.Speed!.MetersPerSecond);
+        Assert.Equal(2, source.Latest.ConnectionGeneration);
+        Assert.InRange(source.Latest.ReconnectOutage!.Value, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+        Assert.Equal(1, first.DisposeCount);
+        Assert.Equal(1, devices.WatchCount);
+    }
+
+    [Fact]
+    public async Task BlueDriverRetriesAnEstablishedCommandTimeoutPromptlyAndReportsTheFailingCommand()
+    {
+        Devices devices = new() { DeviceName = "BlueDriver-Test", BlueDriver = true };
+        System.Collections.Concurrent.ConcurrentQueue<ObdDiagnosticEntry> traffic = new();
+        await using ObdTelemetrySource source = new(
+            scanner: devices,
+            inspector: devices,
+            transports: devices,
+            adapter: ObdAdapterKind.BlueDriver,
+            rawTraffic: traffic.Enqueue);
+
+        await WaitUntilAsync(() => source.Latest.Hertz > 0);
+        Assert.Null(source.Latest.Vehicle!.Vin);
+        Transport first = Assert.Single(devices.Transports);
+        first.StopReplies = true;
+
+        await WaitUntilAsync(() => source.Latest.ConnectionGeneration == 2 && source.Latest.Speed is not null);
+        Assert.Contains(traffic, entry => entry.Message.Contains(
+            "OBD command '010D' timed out", StringComparison.Ordinal));
+        Assert.DoesNotContain(traffic, entry => entry.Message == "0902");
+        Assert.InRange(source.Latest.ReconnectOutage!.Value, TimeSpan.Zero, TimeSpan.FromSeconds(4));
         Assert.Equal(1, first.DisposeCount);
         Assert.Equal(1, devices.WatchCount);
     }
@@ -229,6 +259,7 @@ public sealed class SensoredObdSourceTests
     {
         internal bool DelayDiscovery { get; init; }
         internal bool ReturnVin { get; init; }
+        internal bool BlueDriver { get; init; }
         internal string DeviceName { get; init; } = "OBDLink CX";
         internal Task? DiscoveryGate { get; init; }
         internal TimeSpan SpeedReplyDelay { get; init; }
@@ -261,16 +292,30 @@ public sealed class SensoredObdSourceTests
         public Task<BluetoothDeviceProfile> InspectAsync(BluetoothDeviceInfo device, CancellationToken cancellationToken)
         {
             WellKnownBluetoothDevice known = WellKnownBluetoothDevices.ObdLinkCx;
-            BluetoothGattServiceInfo service = new(known.ServiceUuid,
-                [new(known.WriteCharacteristicUuid, BluetoothGattCharacteristicProperties.Write),
-                 new(known.NotifyCharacteristicUuid, BluetoothGattCharacteristicProperties.Notify)], true);
+            const BluetoothGattCharacteristicProperties Stream =
+                BluetoothGattCharacteristicProperties.Notify | BluetoothGattCharacteristicProperties.WriteWithoutResponse;
+            BluetoothGattServiceInfo service = BlueDriver
+                ? new(new("331a36f5-2459-45ea-9d95-6142f0c4b307"),
+                    [
+                        new(new("a9da6040-0823-4995-94ec-9ce41ca28833"), Stream),
+                        new(new("a73e9a10-628f-4494-a099-12efaf72258f"), Stream),
+                        new(new("75a9f022-af03-4e41-b4bc-9de90a47d50b"), BluetoothGattCharacteristicProperties.Read)
+                    ], true)
+                : new(known.ServiceUuid,
+                    [new(known.WriteCharacteristicUuid, BluetoothGattCharacteristicProperties.Write),
+                     new(known.NotifyCharacteristicUuid, BluetoothGattCharacteristicProperties.Notify)], true);
 
             return Task.FromResult(new BluetoothDeviceProfile(device, [], [service], BluetoothTransportVerdict.Unknown));
         }
 
         public IBluetoothTransport Create(BluetoothDeviceProfile profile)
         {
-            Transport transport = new() { SpeedReplyDelay = SpeedReplyDelay, ReturnVin = ReturnVin };
+            Transport transport = new()
+            {
+                SpeedReplyDelay = SpeedReplyDelay,
+                ReturnVin = ReturnVin,
+                BlueDriver = BlueDriver
+            };
             Transports.Enqueue(transport);
 
             return transport;
@@ -284,6 +329,7 @@ public sealed class SensoredObdSourceTests
         internal volatile bool StopReplies;
         internal bool FailDispose { get; set; }
         internal bool ReturnVin { get; init; }
+        internal bool BlueDriver { get; init; }
         internal System.Collections.Concurrent.ConcurrentQueue<string> Commands { get; } = new();
         internal TimeSpan SpeedReplyDelay { get; init; }
         internal int DisposeCount { get; private set; }
@@ -316,6 +362,11 @@ public sealed class SensoredObdSourceTests
                 "STDI" => "OBDLink CX test",
                 "0902" when ReturnVin => "7E8 10 14 49 02 01 31 48 47\r7E8 21 43 4D 38 32 36 33 33\r7E8 22 41 30 30 34 33 35 32",
                 "0902" => "NO DATA",
+                "LMI" => "OSAPI v2.60\rOK",
+                "LMDP" => "CAN\rOK",
+                "0100" when BlueDriver => "41 00 00 08 00 00",
+                "010D" when BlueDriver => "41 0D 24",
+                _ when BlueDriver && command.StartsWith("01", StringComparison.Ordinal) => "NO DATA",
                 "0100" => "7E8 06 41 00 00 08 00 00",
                 "0120" or "0140" => "NO DATA",
                 "010D" => "7E8 03 41 0D 24",

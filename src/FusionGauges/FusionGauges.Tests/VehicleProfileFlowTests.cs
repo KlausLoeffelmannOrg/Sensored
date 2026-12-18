@@ -83,6 +83,60 @@ public sealed class VehicleProfileFlowTests
             }
         }));
 
+    [Theory]
+    [InlineData(59, true)]
+    [InlineData(60, false)]
+    public void ReconnectResumesAnUnidentifiedCarsSessionOnlyWithinOneMinute(int outageSeconds, bool resumes)
+        => WithFolder(folder => D2DTestEnvironment.RunOnSta(() =>
+        {
+            VehicleProfileStore store = new(folder, Guid.NewGuid().ToString("N"));
+            VehicleProfile car = new() { Name = "Selected car" };
+            store.SaveProfile(car);
+            SensorService service = new(new DelegateSensorSourceFactory("no-hardware", _ =>
+                new SensorSourceSet(NoSensorImuSource.Instance, NoSensorGpsSource.Instance)));
+            try
+            {
+                using MainForm form = new(service);
+                SetField(form, "_vehicleStore", store);
+                SetField(form, "_profileConnectionGeneration", 1L);
+                Invoke(form, "ActivateVehicleProfile", car);
+
+                DateTimeOffset start = DateTimeOffset.UtcNow;
+                ConsumptionTracker tracker = Field<ConsumptionTracker>(form, "_consumption");
+                tracker.Observe(Sample(start));
+                tracker.Observe(Sample(start.AddSeconds(1)));
+                ConsumptionBlock original = tracker.Session(double.NaN)!;
+                SetField(form, "_consumptionConnected", true);
+
+                DateTimeOffset reconnectedAt = start.AddSeconds(2 + outageSeconds);
+                ObdMetric speed = new(50, reconnectedAt, ObdReadingStatus.Valid);
+                ObdTelemetrySnapshot reconnected = new(true, true, new(speed, speed, speed, speed), "connected")
+                {
+                    ConnectionGeneration = 2,
+                    ReconnectOutage = TimeSpan.FromSeconds(outageSeconds),
+                    Vehicle = new(null, "VIN unavailable")
+                };
+                Invoke(form, "ObserveConsumption", reconnected, reconnectedAt);
+                tracker.Observe(Sample(reconnectedAt.AddSeconds(1)));
+
+                Assert.Equal(resumes, Field<bool>(form, "_activeProfileForConnection"));
+                Assert.Equal(start, tracker.Session(double.NaN)!.Start);
+                if (resumes)
+                {
+                    Invoke(form, "SaveSharedFuelState");
+                    Assert.Equal(start, Assert.Single(store.LoadState(car.Id).Sessions).Start);
+                }
+                else
+                {
+                    Assert.Equal(original, Assert.Single(store.LoadState(car.Id).Sessions));
+                }
+            }
+            finally
+            {
+                service.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }));
+
     [Fact]
     public void PickerCanSelectAnExistingCarOrCreateOneAndRetainsExplicitLegacyImport()
         => WithFolder(folder => D2DTestEnvironment.RunOnSta(() =>

@@ -1,4 +1,5 @@
-﻿using WarpToolkit.Sensors.Fusion;
+﻿using System.Diagnostics;
+using WarpToolkit.Sensors.Fusion;
 using WarpToolkit.Windows.Bluetooth;
 
 namespace Sensored;
@@ -23,6 +24,10 @@ internal sealed record ObdTelemetrySnapshot(bool Enabled, bool Connected, ObdRea
     /// <summary>Gets whether the selected adapter was established before a temporary outage.</summary>
     public bool HasConnected { get; init; }
 
+    internal long ConnectionGeneration { get; init; }
+
+    internal TimeSpan? ReconnectOutage { get; init; }
+
     /// <summary>Gets whether the OBD dashboard stays established, independently of fresh telemetry.</summary>
     internal bool ModeEstablished => Enabled && (Connected || HasConnected);
 
@@ -40,9 +45,11 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
 {
     private readonly ObdLinkConnection _connection;
     private readonly Func<VehicleIdentification, CancellationToken, Task<VehicleIdentification>> _vinDecoder;
+    private readonly Action<ObdDiagnosticEntry>? _rawTraffic;
     private readonly CancellationTokenSource _disposed = new();
     private VehicleIdentification? _vehicle;
     private int _vehicleRequest;
+    private long? _disconnectedAt;
     private ObdTelemetrySnapshot _latest = ObdTelemetrySnapshot.Disabled with { Enabled = true, Status = "OBD2 searching" };
 
     internal ObdTelemetrySource(IBluetoothDeviceScanner? scanner = null,
@@ -52,12 +59,22 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
         Func<VehicleIdentification, CancellationToken, Task<VehicleIdentification>>? vinDecoder = null)
     {
         _vinDecoder = vinDecoder ?? VinDecoder.DecodeAsync;
-        VehicleIdentificationTransportFactory identifying = new(
-            inner: transports ?? new BluetoothTransportFactory(),
-            adapter: adapter,
-            publish: PublishVehicle,
-            traffic: rawTraffic);
-        _connection = new(searchDuration: searchDuration, scanner: scanner, inspector: inspector, transports: identifying);
+        _rawTraffic = rawTraffic;
+        transports ??= new BluetoothTransportFactory();
+        if (adapter == ObdAdapterKind.BlueDriver)
+        {
+            // BlueDriver does not support this VIN probe. Let its receive stream bypass the ELM wrapper.
+            _vehicle = new(null, "VIN query unavailable for this adapter session; choose the car manually.");
+        }
+        else
+        {
+            transports = new VehicleIdentificationTransportFactory(
+                inner: transports,
+                publish: PublishVehicle,
+                traffic: rawTraffic);
+        }
+
+        _connection = new(searchDuration: searchDuration, scanner: scanner, inspector: inspector, transports: transports);
         _connection.RawTrafficReceived += rawTraffic;
         _connection.Changed += OnConnectionChanged;
         _connection.TelemetryReceived += readings =>
@@ -74,14 +91,38 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
 
     private void OnConnectionChanged(ObdLinkConnectionSnapshot snapshot)
     {
+        ObdTelemetrySnapshot previous = Latest;
+        long generation = previous.ConnectionGeneration;
+        TimeSpan? outage = previous.ReconnectOutage;
+        if (snapshot.Connected && !previous.Connected)
+        {
+            generation++;
+            outage = _disconnectedAt is { } disconnectedAt
+                ? Stopwatch.GetElapsedTime(disconnectedAt)
+                : null;
+            _disconnectedAt = null;
+        }
+        else if (!snapshot.Connected && previous.Connected)
+        {
+            _disconnectedAt = Stopwatch.GetTimestamp();
+            outage = null;
+        }
+
         Volatile.Write(ref _latest, new(true, snapshot.Connected, snapshot.Readings, snapshot.Status)
         {
             DeviceName = snapshot.DeviceName,
             Vehicle = Volatile.Read(ref _vehicle),
             Hertz = snapshot.Statistics?.SamplesPerSecond ?? 0,
             Searching = snapshot.Searching,
-            HasConnected = snapshot.HasConnected
+            HasConnected = snapshot.HasConnected,
+            ConnectionGeneration = generation,
+            ReconnectOutage = outage
         });
+        if (!string.Equals(snapshot.Status, previous.Status, StringComparison.Ordinal))
+        {
+            _rawTraffic?.Invoke(new(DateTimeOffset.UtcNow, "INFO", snapshot.Status));
+        }
+
         ReadingChanged?.Invoke(Latest);
     }
 

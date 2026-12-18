@@ -140,12 +140,7 @@ public partial class MainForm
 
         if (!snapshot.Connected)
         {
-            if (_consumptionConnected)
-            {
-                _fillDetector.ObserveDisconnected();
-                _consumptionConnected = false;
-                PersistFuelState(immediate: true);
-            }
+            ObserveConsumptionDisconnected();
         }
         else
         {
@@ -165,6 +160,19 @@ public partial class MainForm
 
         CheckpointSharedFuelState();
         PresentConsumption(snapshot, now);
+    }
+
+    private void ObserveConsumptionDisconnected()
+    {
+        if (!_consumptionConnected)
+        {
+            return;
+        }
+
+        _fillDetector.ObserveDisconnected();
+        _consumption.ObserveDisconnected();
+        _consumptionConnected = false;
+        PersistFuelState(immediate: true);
     }
 
     private void ObserveFuelLevel(ObdMetric fuelLevel)

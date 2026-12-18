@@ -10,12 +10,10 @@ namespace Sensored;
 /// </summary>
 internal sealed class VehicleIdentificationTransportFactory(
     IBluetoothTransportFactory inner,
-    ObdAdapterKind adapter,
     Action<VehicleIdentification?> publish,
     Action<ObdDiagnosticEntry>? traffic) : IBluetoothTransportFactory
 {
     private readonly IBluetoothTransportFactory _inner = inner;
-    private readonly ObdAdapterKind _adapter = adapter;
     private readonly Action<VehicleIdentification?> _publish = publish;
     private readonly Action<ObdDiagnosticEntry>? _traffic = traffic;
     private bool _probeTimedOut;
@@ -52,7 +50,7 @@ internal sealed class VehicleIdentificationTransportFactory(
             if (!_attempted && Encoding.ASCII.GetString(data.Span).StartsWith("01", StringComparison.Ordinal))
             {
                 _attempted = true;
-                if (owner._adapter == ObdAdapterKind.BlueDriver || owner._probeTimedOut)
+                if (owner._probeTimedOut)
                 {
                     owner._publish(new(null, "VIN query unavailable for this adapter session; choose the car manually."));
                 }

@@ -48,6 +48,12 @@ LOB main windows only. Do not apply these ratios to small modal tools or dialogs
 
 ## Font-change transaction
 
+This transaction applies only when intentionally changing a Font-mode Form's
+scaling baseline while preserving its outer placement. It does not undo
+scaling of the child controls. For an accessibility or app text-only request,
+set the font on non-scaling content roots and reflow; do not use this
+transaction. See [font and DPI fundamentals](../../../../../docs/winforms-font-dpi-layout.md).
+
 `ContainerControl.OnFontChanged` runs `PerformAutoScale` before `base.OnFontChanged` when `AutoScaleMode` is not `None` and the handle exists. That scales the form's own size. `SuspendLayout` does not inhibit it. The scale runs inside the framework's own `SuspendAllLayout`, then `ResumeAllLayout(performLayout: false)`, so layout stays deferred when the setter returns. `FontChanged` subscribers run only after that scale. Do not snapshot from the event, and do not install a global hook.
 
 The opt-in is an override on the top-level form, or a protected base form:
