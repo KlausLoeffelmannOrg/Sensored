@@ -10,6 +10,7 @@ namespace Sensored.UiSupport;
 internal sealed class DialogLayout
 {
     private static readonly ConditionalWeakTable<Control, MinimumDemand> s_demands = new();
+    private static readonly ConditionalWeakTable<TableLayoutPanel, WrapDemand> s_wrapDemands = new();
     [ThreadStatic]
     private static List<(Control Editor, Size Maximum)>? s_measuredEditors;
     private readonly Form _form;
@@ -400,14 +401,19 @@ internal sealed class DialogLayout
         }
 
         // A docked/anchored child otherwise reports only its already-constrained viewport.
-        if (control is TableLayoutPanel table && HasScrollingAncestor(control))
+        // Measure the cells' minima, not table.GetPreferredSize: that echoes stretched editor bounds
+        // and unwrapped captions back as a minimum, which AutoScale then multiplies on every font/DPI change.
+        if (control is TableLayoutPanel table && GetScrollingAncestor(control) is { } scrollingAncestor)
         {
             table.PerformLayout();
-            Size preferred = table.GetPreferredSize(Size.Empty);
-            Size cells = MeasureCells(table);
-            control.MinimumSize = new Size(
-                Math.Max(minimum.Width, Math.Max(preferred.Width, cells.Width)),
-                Math.Max(minimum.Height, Math.Max(preferred.Height, cells.Height)));
+            int available = AvailableWidth(table, scrollingAncestor) - table.Padding.Horizontal;
+            Size cells = MeasureCells(table, Math.Max(1, available));
+            FitWrappedHeight(
+                table,
+                scrollingAncestor,
+                new Size(
+                    Math.Max(minimum.Width, cells.Width),
+                    Math.Max(minimum.Height, cells.Height)));
         }
 
         if (control is ScrollableControl { AutoScroll: true } viewport)
@@ -415,6 +421,21 @@ internal sealed class DialogLayout
             UpdateScrollMinimum(viewport);
         }
     }
+
+    /// <summary>
+    ///  Adds the height that wrapped captions need at the viewport's current width to the cell minima.
+    /// </summary>
+    private static void FitWrappedHeight(TableLayoutPanel table, ScrollableControl viewport, Size minimum)
+    {
+        int width = Math.Max(minimum.Width, AvailableWidth(table, viewport));
+        s_wrapDemands.AddOrUpdate(table, new WrapDemand(minimum, width));
+        table.MinimumSize = minimum;
+        int height = table.GetPreferredSize(new Size(width, 0)).Height;
+        table.MinimumSize = new Size(minimum.Width, Math.Max(minimum.Height, height));
+    }
+
+    private static int AvailableWidth(Control table, ScrollableControl viewport)
+        => viewport.ClientSize.Width - viewport.Padding.Horizontal - table.Margin.Horizontal;
 
     private static void UpdateScrollMinimum(ScrollableControl viewport)
     {
@@ -441,10 +462,11 @@ internal sealed class DialogLayout
         }
     }
 
-    private static Size MeasureCells(TableLayoutPanel table)
+    private static Size MeasureCells(TableLayoutPanel table, int availableWidth)
     {
         int[] widths = new int[table.ColumnCount];
         int[] heights = new int[table.RowCount];
+        List<(Control Child, TableLayoutPanelCellPosition Position, Size Preferred)> wrappingContent = [];
         foreach (Control child in table.Controls.Cast<Control>()
             .OrderBy(table.GetColumnSpan).ThenBy(table.GetRowSpan))
         {
@@ -460,14 +482,66 @@ internal sealed class DialogLayout
             }
 
             Size preferred = child.AutoSize ? child.GetPreferredSize(Size.Empty) : child.MinimumSize;
-            Size demand = new(
-                Math.Max(preferred.Width, child.MinimumSize.Width) + child.Margin.Horizontal,
-                Math.Max(preferred.Height, child.MinimumSize.Height) + child.Margin.Vertical);
-            ReserveSpan(widths, position.Column, table.GetColumnSpan(child), demand.Width);
-            ReserveSpan(heights, position.Row, table.GetRowSpan(child), demand.Height);
+
+            // Text and flow rows in a Percent (value) column can wrap: measure them last, against the width
+            // left beside the other columns, never with their unwrapped single-line or Designer MaximumSize width.
+            if (child is Label { AutoSize: true } or FlowLayoutPanel { AutoSize: true, WrapContents: true }
+                && SpansPercentColumn(table, position.Column, table.GetColumnSpan(child)))
+            {
+                wrappingContent.Add((child, position, preferred));
+                continue;
+            }
+
+            Reserve(widths, heights, table, child, position, preferred);
+        }
+
+        foreach ((Control wrapping, TableLayoutPanelCellPosition position, Size preferred) in wrappingContent)
+        {
+            int span = table.GetColumnSpan(wrapping);
+            int otherColumns = widths
+                .Where((_, column) => column < position.Column || column >= position.Column + span)
+                .Sum();
+            int cellWidth = Math.Max(1, availableWidth - otherColumns - wrapping.Margin.Horizontal);
+
+            // Width demand is only the unbreakable part (longest word, widest flow item); the current cell
+            // width would otherwise persist as a minimum after the viewport narrows.
+            int unbreakable = wrapping.GetPreferredSize(new Size(2, 0)).Width;
+            Size constrained = wrapping.GetPreferredSize(new Size(cellWidth, 0));
+            Size wrapped = new(
+                Math.Min(preferred.Width, Math.Min(unbreakable, constrained.Width)),
+                Math.Max(preferred.Height, constrained.Height));
+            Reserve(widths, heights, table, wrapping, position, wrapped);
         }
 
         return new Size(widths.Sum() + table.Padding.Horizontal, heights.Sum() + table.Padding.Vertical);
+    }
+
+    private static bool SpansPercentColumn(TableLayoutPanel table, int column, int span)
+    {
+        for (int index = column; index < Math.Min(table.ColumnStyles.Count, column + span); index++)
+        {
+            if (table.ColumnStyles[index].SizeType == SizeType.Percent)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Reserve(
+        int[] widths,
+        int[] heights,
+        TableLayoutPanel table,
+        Control child,
+        TableLayoutPanelCellPosition position,
+        Size preferred)
+    {
+        Size demand = new(
+            Math.Max(preferred.Width, child.MinimumSize.Width) + child.Margin.Horizontal,
+            Math.Max(preferred.Height, child.MinimumSize.Height) + child.Margin.Vertical);
+        ReserveSpan(widths, position.Column, table.GetColumnSpan(child), demand.Width);
+        ReserveSpan(heights, position.Row, table.GetRowSpan(child), demand.Height);
     }
 
     private static void ReserveSpan(int[] sizes, int start, int span, int demand)
@@ -485,17 +559,17 @@ internal sealed class DialogLayout
         }
     }
 
-    private static bool HasScrollingAncestor(Control control)
+    private static ScrollableControl? GetScrollingAncestor(Control control)
     {
         for (Control? parent = control.Parent; parent is not null && parent is not Form; parent = parent.Parent)
         {
-            if (parent is ScrollableControl { AutoScroll: true })
+            if (parent is ScrollableControl { AutoScroll: true } viewport)
             {
-                return true;
+                return viewport;
             }
         }
 
-        return false;
+        return null;
     }
 
     private static void CaptureDemands(Control control)
@@ -533,6 +607,16 @@ internal sealed class DialogLayout
     {
         if (sender is ScrollableControl viewport)
         {
+            // A width change rewraps captions; measure their height again before updating the scroll extent.
+            foreach (TableLayoutPanel table in viewport.Controls.OfType<TableLayoutPanel>())
+            {
+                if (s_wrapDemands.TryGetValue(table, out WrapDemand? demand)
+                    && demand.Width != Math.Max(demand.Minimum.Width, AvailableWidth(table, viewport)))
+                {
+                    FitWrappedHeight(table, viewport, demand.Minimum);
+                }
+            }
+
             UpdateScrollMinimum(viewport);
         }
     }
@@ -556,6 +640,8 @@ internal sealed class DialogLayout
     }
 
     private sealed record MinimumDemand(Size Size, int Dpi, Size ScrollSize);
+
+    private sealed record WrapDemand(Size Minimum, int Width);
 
     private sealed record ActionTable(TableLayoutPanel Table, Button[] Buttons, int Columns);
 }

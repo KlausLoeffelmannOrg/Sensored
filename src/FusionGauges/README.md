@@ -129,6 +129,35 @@ are consistent with that, though the framing is unknown. The AD20 is therefore
 writes were accepted with no reply on either notify channel, and the adapter
 stayed connected.
 
+**Third session, Mercedes GLE550, engine running (2026-12-19).** After the
+in-car "pair within 60 seconds" flow, Windows reports the bond as
+`ProtectionLevel=None`, and MaxPduSize is now **251** (previously 23). The new
+`uart` verb subscribed to both `6e400003` and `6e400004`; both CCCD writes
+succeeded. A 4-second passive listen produced nothing. The probe then wrote
+`\r`, `ATI`, `ATZ`, `ATRV`, `STI` and `0100` (each with `\r`) to `6e400002` and
+`6e400004`, unacknowledged and acknowledged: 24 writes with a 2-second wait
+each. Every write was accepted and **zero bytes** came back. With
+`--encrypt`, which sets each characteristic to `EncryptionRequired`, both
+subscriptions returned `Unreachable`. The current bond therefore holds no
+encryption keys. The verdict is unchanged: this AD20 is not an ELM327 over its
+BLE UART, and it is still not catalogued. Next steps: re-pair with encryption
+while parked within the 60-second window and rerun `uart --encrypt`, or
+capture the XTOOL app's traffic (Android HCI snoop log) to learn its framing.
+
+#### `uart` — unknown BLE UART triage
+
+```powershell
+ObdAdapterProbe uart <BLE-address> [--encrypt] [--listen <seconds>] [--commands CR,ATI,0100]
+```
+
+The verb subscribes to every notify/indicate characteristic of the non-SIG
+services and listens passively. It then writes each command to every writable
+characteristic, in each write mode the characteristic supports. Every received
+byte is logged with a timestamp, and each attempt is classified as Identity,
+Ok, `?`, NO DATA, bus error, data or binary. The only commands accepted are
+safe AT/ST identity and settings commands and Mode 01/09 requests. Mode 04,
+writes and monitor or programming commands are rejected.
+
 ### BlueDriver live investigation (2026-11-27)
 
 The paired `BlueDriver-E1D8` was reachable over BLE on this machine. Its

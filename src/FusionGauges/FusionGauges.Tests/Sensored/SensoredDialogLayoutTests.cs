@@ -33,7 +33,9 @@ public sealed class SensoredDialogLayoutTests
             Assert.False(dialog.AutoScroll);
             Assert.True(viewport.AutoScroll);
             Assert.Same(dialog, footer.Parent);
-            Assert.True(content.Width >= content.GetPreferredSize(Size.Empty).Width);
+            Assert.True(content.Width >= content.MinimumSize.Width);
+            Assert.True(content.Width <= viewport.ClientSize.Width,
+                $"Content {content.Width} is wider than its viewport {viewport.ClientSize.Width}.");
             Assert.True(content.Width > dialog.Font.Height * 12);
             AssertContentFits(content);
             AssertNumericEditorsFit(dialog);
@@ -492,6 +494,67 @@ public sealed class SensoredDialogLayoutTests
                     $"{name} exceeds its page.");
             }
         });
+
+    [Fact]
+    public void OptionsPagesDoNotInflateHostedViewsBeyondClientSizeAcrossScaling()
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Font normal = new(SystemFonts.MessageBoxFont!.FontFamily, 9f);
+            using Font doubled = new(normal.FontFamily, normal.Size * 2f);
+            using OptionsDialog dialog = new(DemoOptions.Default, bluetoothScanner: new EmptyBluetoothScanner());
+            dialog.Font = normal;
+            dialog.ShowInTaskbar = false;
+            dialog.Opacity = 0;
+            dialog.Show();
+            Application.DoEvents();
+            TabControl tabs = Find<TabControl>(dialog, "_tabControl");
+            Dictionary<string, int> initial = AssertHostedViewsWithinPages(tabs, phase: "Initial");
+
+            dialog.Font = doubled;
+            Application.DoEvents();
+            AssertHostedViewsWithinPages(tabs, phase: "Doubled font");
+
+            dialog.Font = normal;
+            Application.DoEvents();
+            Dictionary<string, int> roundTripped = AssertHostedViewsWithinPages(tabs, phase: "Round trip");
+
+            // A preferred size that is echoed back as a minimum keeps the scale factor after the round trip.
+            foreach ((string name, int width) in initial)
+            {
+                Assert.True(
+                    roundTripped[name] <= width + 8,
+                    $"{name} minimum width ratcheted from {width} to {roundTripped[name]}.");
+            }
+        });
+
+    private static Dictionary<string, int> AssertHostedViewsWithinPages(TabControl tabs, string phase)
+    {
+        const int tolerance = 2;
+        Dictionary<string, int> minimumWidths = [];
+        foreach (TabPage page in tabs.TabPages)
+        {
+            tabs.SelectedTab = page;
+            Application.DoEvents();
+            int available = page.ClientSize.Width - page.Padding.Horizontal;
+            Assert.True(
+                page.AutoScrollMinSize.Width <= page.ClientSize.Width + tolerance,
+                $"{phase}: {page.Name} scroll width {page.AutoScrollMinSize.Width} exceeds {page.ClientSize.Width}.");
+            Assert.False(page.HorizontalScroll.Visible, $"{phase}: {page.Name}");
+            foreach (TableLayoutPanel view in page.Controls.OfType<TableLayoutPanel>().Where(view => view.Visible))
+            {
+                int demand = view.MinimumSize.Width + view.Margin.Horizontal;
+                Assert.True(
+                    demand <= available + tolerance,
+                    $"{phase}: {page.Name}.{view.Name} minimum width {demand} exceeds the host client width {available}.");
+                Assert.True(
+                    view.Width <= available + tolerance,
+                    $"{phase}: {page.Name}.{view.Name} width {view.Width} exceeds the host client width {available}.");
+                minimumWidths[$"{page.Name}.{view.Name}"] = view.MinimumSize.Width;
+            }
+        }
+
+        return minimumWidths;
+    }
 
     private static IEnumerable<Control> Ancestors(Control control)
     {

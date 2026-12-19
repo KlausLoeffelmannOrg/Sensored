@@ -1,4 +1,4 @@
-using ObdAdapterProbe;
+﻿using ObdAdapterProbe;
 using WarpToolkit.Windows.Bluetooth;
 
 namespace FusionGauges.Tests;
@@ -198,6 +198,55 @@ public sealed class ObdAdapterProbeTests
         Assert.False(ElmLiveProbe.HasCompleteTelemetry(readings));
         Assert.True(ElmLiveProbe.HasCompleteTelemetry(readings with { Battery = unsupported }));
     }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("ATI", true)]
+    [InlineData("0100", true)]
+    [InlineData("010D1", true)]
+    [InlineData("0902", true)]
+    [InlineData("04", false)]
+    [InlineData("0400", false)]
+    [InlineData("221E1C", false)]
+    [InlineData("ATMA", false)]
+    [InlineData("ATPB9106", false)]
+    [InlineData("STM", false)]
+    public void GattUartMatrixOnlySendsReadOnlyCommands(string command, bool expected)
+        => Assert.Equal(expected, GattUartMatrixProbe.IsSafeCommand(command));
+
+    [Fact]
+    public void GattUartMatrixValidatesArguments()
+    {
+        Assert.True(Program.ValidArguments(["uart", "41:3B:18:CA:39:A9"]));
+        Assert.True(Program.ValidArguments(["uart", "41:3B:18:CA:39:A9", "--encrypt", "--listen", "4", "--commands", "CR,ATI,0100"]));
+        Assert.False(Program.ValidArguments(["uart", "AD20-13303"]));
+        Assert.False(Program.ValidArguments(["uart", "41:3B:18:CA:39:A9", "--listen", "61"]));
+        Assert.False(Program.ValidArguments(["uart", "41:3B:18:CA:39:A9", "--commands", "ATI,04"]));
+        Assert.False(Program.ValidArguments(["uart", "41:3B:18:CA:39:A9", "--encrypt", "--encrypt"]));
+    }
+
+    [Fact]
+    public void GattUartMatrixChunksToTheNegotiatedAttPayload()
+    {
+        IReadOnlyList<byte[]> chunks = GattUartMatrixProbe.Chunk(new byte[45], maxPduSize: 23);
+
+        Assert.Equal([20, 20, 5], chunks.Select(chunk => chunk.Length));
+        Assert.Single(GattUartMatrixProbe.Chunk(new byte[45], maxPduSize: 251));
+    }
+
+    [Theory]
+    [InlineData("", nameof(ElmResponseKind.None))]
+    [InlineData("\xFF\x01", nameof(ElmResponseKind.Binary))]
+    [InlineData("ELM327 v1.5", nameof(ElmResponseKind.Incomplete))]
+    [InlineData("\0ELM327 v1.5\r\r>", nameof(ElmResponseKind.Identity))]
+    [InlineData("OK\r\r>", nameof(ElmResponseKind.Ok))]
+    [InlineData("?\r\r>", nameof(ElmResponseKind.Unknown))]
+    [InlineData("SEARCHING...\rNO DATA\r\r>", nameof(ElmResponseKind.NoData))]
+    [InlineData("BUS INIT: ...OK\r41 00 BE 3E B8 13\r\r>", nameof(ElmResponseKind.Data))]
+    [InlineData("BUS INIT: ...ERROR\r\r>", nameof(ElmResponseKind.BusError))]
+    [InlineData("12.4V\r\r>", nameof(ElmResponseKind.Text))]
+    public void ElmResponseClassifierRecognizesAdapterStates(string raw, string expected)
+        => Assert.Equal(expected, ElmResponseClassifier.Classify(raw).ToString());
 
     private static BluetoothDeviceInfo Device(string address)
         => new(address, "BlueDriver", address, BluetoothDeviceKind.LowEnergy, true, null, []);
