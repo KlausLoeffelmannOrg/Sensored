@@ -12,12 +12,20 @@ namespace Sensored.TabViews;
 ///  Bars estimated from the fuel level are hatched; blocks with battery-only driving are green.
 /// </remarks>
 [ToolboxItem(true)]
-internal sealed class ConsumptionHistogram : Control
+public sealed class ConsumptionHistogram : Control
 {
     private static readonly Color s_fuelColor = Color.FromArgb(70, 140, 220);
     private static readonly Color s_batteryDriveColor = Color.FromArgb(60, 180, 90);
     private static readonly Color s_sportinessColor = Color.FromArgb(235, 120, 40);
     private static readonly Color s_batteryColor = Color.Gold;
+
+    private static readonly (string Caption, Color Color)[] s_legend =
+    [
+        ("Fuel", s_fuelColor),
+        ("Battery drive", s_batteryDriveColor),
+        ("Sportiness", s_sportinessColor),
+        ("Battery", s_batteryColor)
+    ];
 
     private IReadOnlyList<ConsumptionBlock> _blocks = [];
     private D2DFuelUnit _unit = D2DFuelUnit.Liters;
@@ -61,6 +69,13 @@ internal sealed class ConsumptionHistogram : Control
         Invalidate();
     }
 
+    /// <summary>
+    ///  Reports the smallest size that keeps the axes, legend and bars readable; a chart has no
+    ///  intrinsic size and stretches to whatever its host gives it.
+    /// </summary>
+    public override Size GetPreferredSize(Size proposedSize)
+        => new(Font.Height * 12, Font.Height * 8);
+
     /// <inheritdoc/>
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -68,9 +83,27 @@ internal sealed class ConsumptionHistogram : Control
         Graphics graphics = e.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         int lineHeight = Font.Height;
+        string volumeSymbol = FuelUnits.VolumeSymbol(_unit);
+        string title = string.Create(CultureInfo.CurrentCulture, $"Fuel per {_blockMinutes} min ({volumeSymbol})");
+        float titleWidth = graphics.MeasureString(title, Font).Width;
+        int contentWidth = Math.Max(1, ClientRectangle.Width - 4);
+        float legendWidth = MeasureLegend(graphics);
+        bool legendBesideTitle = titleWidth + lineHeight + legendWidth <= contentWidth;
+        List<(int Index, PointF Location)> legend = LayoutLegend(
+            graphics,
+            left: legendBesideTitle
+                ? ClientRectangle.Right - 2 - legendWidth
+                : ClientRectangle.Left + 2,
+            top: legendBesideTitle
+                ? ClientRectangle.Top + 2
+                : ClientRectangle.Top + 2 + lineHeight,
+            right: ClientRectangle.Right - 2);
+        int legendBottom = legend.Count == 0
+            ? ClientRectangle.Top + 2 + lineHeight
+            : (int)legend.Max(entry => entry.Location.Y) + lineHeight;
         Rectangle plot = Rectangle.FromLTRB(
             ClientRectangle.Left + lineHeight * 3,
-            ClientRectangle.Top + lineHeight * 2,
+            Math.Max(legendBottom, ClientRectangle.Top + 2 + lineHeight) + lineHeight,
             ClientRectangle.Right - lineHeight * 3,
             ClientRectangle.Bottom - lineHeight * 2);
         using SolidBrush text = new(ForeColor);
@@ -80,14 +113,13 @@ internal sealed class ConsumptionHistogram : Control
             return;
         }
 
-        string volumeSymbol = FuelUnits.VolumeSymbol(_unit);
         graphics.DrawString(
-            string.Create(CultureInfo.CurrentCulture, $"Fuel per {_blockMinutes} min ({volumeSymbol})"),
+            title,
             Font,
             text,
             ClientRectangle.Left + 2,
             ClientRectangle.Top + 2);
-        DrawLegend(graphics, text, plot.Right, ClientRectangle.Top + 2);
+        DrawLegend(graphics, text, legend);
         graphics.DrawRectangle(axis, plot);
 
         if (_blocks.Count == 0)
@@ -163,26 +195,58 @@ internal sealed class ConsumptionHistogram : Control
         DrawSeries(graphics, sportiness, s_sportinessColor);
     }
 
-    private void DrawLegend(Graphics graphics, Brush text, int right, int top)
+    private void DrawLegend(Graphics graphics, Brush text, List<(int Index, PointF Location)> legend)
     {
-        (string Caption, Color Color)[] entries =
-        [
-            ("Fuel", s_fuelColor),
-            ("Battery drive", s_batteryDriveColor),
-            ("Sportiness", s_sportinessColor),
-            ("Battery", s_batteryColor)
-        ];
-        float x = right;
-        for (int index = entries.Length - 1; index >= 0; index--)
+        foreach ((int index, PointF location) in legend)
         {
-            SizeF size = graphics.MeasureString(entries[index].Caption, Font);
-            x -= size.Width;
-            graphics.DrawString(entries[index].Caption, Font, text, x, top);
-            using SolidBrush swatch = new(entries[index].Color);
-            x -= Font.Height;
-            graphics.FillRectangle(swatch, x, top + Font.Height / 4f, Font.Height * 0.7f, Font.Height / 2f);
-            x -= Font.Height / 2f;
+            using SolidBrush swatch = new(s_legend[index].Color);
+            graphics.FillRectangle(
+                swatch,
+                location.X,
+                location.Y + Font.Height / 4f,
+                Font.Height * 0.7f,
+                Font.Height / 2f);
+            graphics.DrawString(s_legend[index].Caption, Font, text, location.X + Font.Height, location.Y);
         }
+    }
+
+    /// <summary>
+    ///  Flows the legend entries from <paramref name="left"/>, wrapping to a new row when an entry
+    ///  would cross <paramref name="right"/>.
+    /// </summary>
+    private List<(int Index, PointF Location)> LayoutLegend(Graphics graphics, float left, float top, float right)
+    {
+        List<(int Index, PointF Location)> layout = [];
+        float x = left;
+        float y = top;
+        for (int index = 0; index < s_legend.Length; index++)
+        {
+            float width = MeasureLegendEntry(graphics, index);
+            if (x > left && x + width - Font.Height / 2f > right)
+            {
+                x = left;
+                y += Font.Height;
+            }
+
+            layout.Add((index, new PointF(x, y)));
+            x += width;
+        }
+
+        return layout;
+    }
+
+    private float MeasureLegendEntry(Graphics graphics, int index)
+        => Font.Height + graphics.MeasureString(s_legend[index].Caption, Font).Width + Font.Height / 2f;
+
+    private float MeasureLegend(Graphics graphics)
+    {
+        float width = 0f;
+        for (int index = 0; index < s_legend.Length; index++)
+        {
+            width += MeasureLegendEntry(graphics, index);
+        }
+
+        return width - Font.Height / 2f;
     }
 
     private static void DrawSeries(Graphics graphics, List<PointF> points, Color color)

@@ -1,9 +1,10 @@
+﻿using System.Diagnostics;
 using System.Text;
 using WarpToolkit.Windows.Bluetooth;
 
 namespace ObdAdapterProbe;
 
-internal sealed record ElmInfoExchange(string Command, string Response);
+internal sealed record ElmInfoExchange(string Command, string Response, long ElapsedMilliseconds);
 
 /// <summary>
 ///  Runs a fixed, read-only ELM327 query session: adapter identity, protocol detection,
@@ -25,8 +26,54 @@ internal static class ElmInfoProbe
         ("03", 8), ("07", 8)
     ];
 
-    internal static async Task<IReadOnlyList<ElmInfoExchange>> RunAsync(IBluetoothTransport transport,
+    // Adapter-local setup for --query sessions: headers on, so every responding ECU is visible.
+    private static readonly (string Command, int TimeoutSeconds)[] s_querySetup =
+    [
+        ("ATZ", 5), ("ATE0", 2), ("ATL1", 2), ("ATH1", 2), ("ATS1", 2),
+        ("ATI", 2), ("ATRV", 2), ("ATSP0", 2), ("0100", 20), ("ATDPN", 2)
+    ];
+
+    /// <summary>
+    ///  Returns <see langword="true"/> for a request accepted by <c>info --query</c>: read-only Mode
+    ///  01/09/22 requests (including multi-PID Mode 01), the safe AT/ST allow-list, and switching the
+    ///  request header between the functional broadcast (7DF) and the engine controller (7E0).
+    /// </summary>
+    internal static bool IsQueryAllowed(string request)
+        => BlueDriverProbe.IsReadOnlyQuery(request)
+            || GattUartMatrixProbe.IsSafeCommand(request)
+            || request is "ATSH7DF" or "ATSH7E0";
+
+    /// <summary>
+    ///  Builds a query session: the fixed setup followed by the caller's validated requests.
+    /// </summary>
+    internal static (string Command, int TimeoutSeconds)[] BuildQuerySession(IReadOnlyList<string> queries)
+    {
+        foreach (string query in queries)
+        {
+            if (!IsQueryAllowed(query))
+            {
+                throw new ArgumentException($"'{query}' is not an allowed read-only request.");
+            }
+        }
+
+        return
+        [
+            .. s_querySetup,
+            .. queries.Select(query => (query, query.StartsWith("AT", StringComparison.Ordinal) ? 2 : 8))
+        ];
+    }
+
+    internal static Task<IReadOnlyList<ElmInfoExchange>> RunAsync(IBluetoothTransport transport,
         TextWriter log, CancellationToken cancellationToken)
+        => RunAsync(
+            transport: transport,
+            commands: Commands,
+            log: log,
+            cancellationToken: cancellationToken);
+
+    internal static async Task<IReadOnlyList<ElmInfoExchange>> RunAsync(IBluetoothTransport transport,
+        IReadOnlyList<(string Command, int TimeoutSeconds)> commands, TextWriter log,
+        CancellationToken cancellationToken)
     {
         List<ElmInfoExchange> exchanges = [];
         StringBuilder buffer = new();
@@ -36,10 +83,11 @@ internal static class ElmInfoProbe
         Task<bool>? pending = null;
         try
         {
-            foreach ((string command, int seconds) in Commands)
+            foreach ((string command, int seconds) in commands)
             {
                 buffer.Clear();
                 await log.WriteLineAsync($"TX: {command}");
+                long sent = Stopwatch.GetTimestamp();
                 await transport.SendAsync(Encoding.ASCII.GetBytes(command + "\r"), cancellationToken);
                 Task deadline = Task.Delay(TimeSpan.FromSeconds(seconds), cancellationToken);
                 bool prompt = false;
@@ -77,8 +125,9 @@ internal static class ElmInfoProbe
                     response += " [no prompt; timed out]";
                 }
 
-                await log.WriteLineAsync($"RX: {response}");
-                exchanges.Add(new(command, response));
+                long elapsed = (long)Stopwatch.GetElapsedTime(sent).TotalMilliseconds;
+                await log.WriteLineAsync($"RX ({elapsed} ms): {response}");
+                exchanges.Add(new(command, response, elapsed));
             }
         }
         finally

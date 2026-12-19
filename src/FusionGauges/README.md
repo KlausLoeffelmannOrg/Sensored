@@ -158,6 +158,70 @@ Ok, `?`, NO DATA, bus error, data or binary. The only commands accepted are
 safe AT/ST identity and settings commands and Mode 01/09 requests. Mode 04,
 writes and monitor or programming commands are rejected.
 
+### Dual-mode "OBDII" ELM327 clone (2026-12-13)
+
+The tested adapter advertises as `OBDII` at `00:10:CC:4F:36:03`, a common default
+MAC for clones. It is dual-mode: BLE (FFF0) and classic Bluetooth SPP (COM18).
+With the existing bond, its BLE side was unreachable (`Unreachable`, LE bond
+`Encryption`). Opening COM18 through `SerialPort` failed with "Incorrect
+function", but WinRT RFCOMM (SPP `00001101`) answered:
+
+- `ATZ`/`ATI` returned `ELM327 v2.1`, and `AT@1` returned `OBDII to RS232 Interpreter`.
+- `ATRV` read 14.9 V.
+- `0100` replied after `SEARCHING...` in 518 ms, from 7E8, 7E9, 7EB, 7ED, 7EE and 7EF.
+- `ATDPN` reported `A6` (ISO 15765-4 CAN, 11-bit, 500 kbaud).
+
+The `Elm327` adapter kind now accepts the classic SPP endpoint as well as BLE.
+Discovery includes classic devices, and after a failed attempt it rotates to
+the other paired endpoint. The production path was verified live (about
+2.2 Hz, every metric valid):
+
+```powershell
+ObdAdapterProbe elm327 00:10:CC:4F:36:03 --live --classic
+ObdAdapterProbe elm327 --discover --live
+```
+
+To use BLE instead of SPP, remove "OBDII" in Windows Bluetooth settings and
+re-pair it while the adapter is powered.
+
+### Vgate "IOS-Vlink" on the Ford F53 RV (2026-12-19)
+
+`IOS-Vlink` (`41:42:86:9B:78:3D`) is BLE-only and paired without a PIN. It reports
+`ELM327 v2.3` and `OBDII to RS232 Interpreter`; `STI`/`STDI` return `?`. It exposes three
+vendor services:
+
+- `18F0`, with `2AF1` for writes and `2AF0` for notify/indicate. This is the endpoint
+  the `Elm327` adapter kind now selects; FFF0 still takes priority when present.
+- `E7810A71`, with one combined characteristic, `BEF8D6C9`.
+- `FF12` (`FF14`/`FF15`), which is not used. Do not run `uart` against this adapter,
+  because it would write to FF15.
+
+Measurements on the F53, engine idling:
+
+- Protocol was A6 (CAN 11/500); only `7E8` (the PCM) answered.
+- Each request took about 120-165 ms; `0100` with `SEARCHING...` took 164 ms.
+- Multi-PID requests work: `010C0D0F1011` returned five PIDs in 180 ms.
+- The production library sustained 6.1-7.0 speed samples per second (about 9.7
+  requests per second, ~96 ms latency).
+- The VIN (`0902`) came back as a multi-frame response.
+
+Mode 22 replied the same through `7DF` and `ATSH7E0`:
+
+- `221E1C` is transmission fluid temperature: 0x02E7/16 = 46 °C.
+- `221E12` is gear: `01`.
+- `220334` is cylinder head temperature: 0x163D/64 = 89 °C.
+- `225A12` and `220415` returned `7F 22 31`, so they are not supported.
+
+`info --query` and `elm327 --seconds` take these measurements:
+
+```powershell
+ObdAdapterProbe info 41:42:86:9B:78:3D --query 0120,0140,0160,010C0D0F1011,0902,221E1C,221E12,220334
+ObdAdapterProbe elm327 --discover --live --seconds 15
+```
+
+Discovery now rotates through every paired matching entry (least recently failed
+last). As a result, an absent dual-mode `OBDII` no longer blocks a powered `IOS-Vlink`.
+
 ### BlueDriver live investigation (2026-11-27)
 
 The paired `BlueDriver-E1D8` was reachable over BLE on this machine. Its

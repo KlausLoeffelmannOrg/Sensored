@@ -77,6 +77,7 @@ internal static class DemoSettings
     internal const string LastDetectedFillKey = "Consumption.LastDetectedFill";
     internal const string FuelFillReportsKey = "Consumption.FillReports";
     internal const string PendingFuelFillReportKey = "Consumption.PendingFillReport";
+    internal const string ConsumptionSummaryWidthKey = "Consumption.SummaryColumnWidth";
 
     /// <summary>
     ///  Applies saved display, source, route, and recording choices onto <paramref name="options"/>.

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Globalization;
 using Windows.Devices.Bluetooth;
@@ -14,15 +14,19 @@ internal static class Program
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
         ObdAdapterProbe bluedriver <exact-name-or-address> [--live] [--pair] [--query <requests>]
         ObdAdapterProbe bluedriver <exact-name-or-address> --session <seconds>
-        ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only] [--classic]
-        ObdAdapterProbe elm327 --discover --live [--speed-only]
-        ObdAdapterProbe info <exact-name>
+        ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only] [--classic] [--seconds <10-120>]
+        ObdAdapterProbe elm327 --discover --live [--speed-only] [--seconds <10-120>]
+        ObdAdapterProbe info <exact-name-or-address> [--query <requests>]
         ObdAdapterProbe uart <BLE-address> [--encrypt] [--listen <seconds>] [--commands <list>]
 
         list/inspect discover and read service metadata only; they send no adapter commands.
         info connects through the auto-classified transport (classic SPP or BLE UART) and runs a
         fixed read-only ELM query set: identity, voltage, protocol, supported/live mode 01 PIDs,
         mode 09 vehicle info and mode 03/07 stored/pending DTCs. It never clears codes.
+        info --query replaces that set with a fixed setup (ATZ, ATE0, ATH1, ATSP0, 0100, ATDPN) followed by
+        comma-separated read-only requests (01xx incl. multi-PID 010C0D, 09xx, 22xxxx, safe AT/ST,
+        ATSH7DF/ATSH7E0) and reports each response with its latency.
+        elm327 --seconds measures the production polling rate for that long (default 10 s).
         probe subscribes to the explicitly selected endpoints and sends only ATI\r.
         Use probe ONLY on confirmed diagnostic UART endpoints, never firmware-update services.
         A Bluetooth connection or ELM identity does not establish vehicle telemetry support.
@@ -76,7 +80,7 @@ internal static class Program
         {
             "info" => 240,
             "uart" => 240,
-            "elm327" => 120,
+            "elm327" => 180,
             "bluedriver" => 300,
             _ => 60
         };
@@ -221,7 +225,13 @@ internal static class Program
                 using CancellationTokenSource infoConnection = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
                 infoConnection.CancelAfter(TimeSpan.FromSeconds(20));
                 await infoTransport.ConnectAsync(infoConnection.Token);
-                IReadOnlyList<ElmInfoExchange> exchanges = await ElmInfoProbe.RunAsync(infoTransport, Console.Error, stop.Token);
+                IReadOnlyList<ElmInfoExchange> exchanges = await ElmInfoProbe.RunAsync(
+                    transport: infoTransport,
+                    commands: args is [_, _, "--query", var queries]
+                        ? ElmInfoProbe.BuildQuerySession(SplitQueries(queries))
+                        : ElmInfoProbe.Commands,
+                    log: Console.Error,
+                    cancellationToken: stop.Token);
                 Console.WriteLine(JsonSerializer.Serialize(new
                 {
                     Device = device.Name,
@@ -436,6 +446,10 @@ internal static class Program
         => args is ["list"] or ["list", "--nearby"]
             || (args is ["inspect", var selector] && !string.IsNullOrWhiteSpace(selector))
             || (args is ["info", var infoSelector] && !string.IsNullOrWhiteSpace(infoSelector))
+            || (args is ["info", var querySelector, "--query", var infoQueries]
+                && !string.IsNullOrWhiteSpace(querySelector)
+                && SplitQueries(infoQueries) is { Length: > 0 } parsed
+                && parsed.All(ElmInfoProbe.IsQueryAllowed))
             || IsBlueDriverArguments(args)
             || IsGattUartArguments(args)
             || IsElm327Arguments(args)
@@ -446,15 +460,31 @@ internal static class Program
                 && Guid.TryParse(notify, out Guid n) && n != Guid.Empty);
 
     /// <summary>
-    ///  Accepts <c>elm327 &lt;selector&gt; --live</c> followed by distinct <c>--speed-only</c> and
-    ///  <c>--classic</c> options, or <c>elm327 --discover --live [--speed-only]</c>, which uses the
+    ///  Accepts <c>elm327 &lt;selector&gt; --live</c> followed by distinct <c>--speed-only</c>,
+    ///  <c>--classic</c> and <c>--seconds &lt;10-120&gt;</c> options, or
+    ///  <c>elm327 --discover --live [--speed-only] [--seconds &lt;10-120&gt;]</c>, which uses the
     ///  production paired discovery across the Bluetooth LE and classic entries.
     /// </summary>
     internal static bool IsElm327Arguments(string[] args)
     {
         if (args is not ["elm327", var selector, "--live", .. var options]
-            || string.IsNullOrWhiteSpace(selector)
-            || options.Distinct(StringComparer.Ordinal).Count() != options.Length)
+            || string.IsNullOrWhiteSpace(selector))
+        {
+            return false;
+        }
+
+        int secondsIndex = Array.IndexOf(options, "--seconds");
+        if (secondsIndex >= 0)
+        {
+            if (ReadLiveSeconds(args) is null)
+            {
+                return false;
+            }
+
+            options = [.. options.Where((_, index) => index != secondsIndex && index != secondsIndex + 1)];
+        }
+
+        if (options.Distinct(StringComparer.Ordinal).Count() != options.Length)
         {
             return false;
         }
@@ -464,6 +494,22 @@ internal static class Program
             : ["--speed-only", "--classic"];
 
         return options.All(option => allowed.Contains(option, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    ///  Reads the optional <c>--seconds</c> live-measurement duration (10-120 seconds).
+    /// </summary>
+    private static int? ReadLiveSeconds(string[] args)
+    {
+        int index = Array.IndexOf(args, "--seconds");
+
+        return index >= 0
+            && index + 1 < args.Length
+            && Array.LastIndexOf(args, "--seconds") == index
+            && int.TryParse(args[index + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int seconds)
+            && seconds is >= 10 and <= 120
+                ? seconds
+                : null;
     }
 
     private static async Task<int> RunElmLiveAsync(
@@ -476,6 +522,7 @@ internal static class Program
         ElmLiveAssessment result = await ElmLiveProbe.RunAsync(
             device: device,
             speedOnly: args.Contains("--speed-only"),
+            duration: TimeSpan.FromSeconds(ReadLiveSeconds(args) ?? 10),
             log: Console.Error,
             cancellationToken: cancellationToken);
         Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));

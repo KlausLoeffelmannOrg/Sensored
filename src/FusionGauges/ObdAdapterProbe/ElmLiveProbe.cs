@@ -13,6 +13,7 @@ internal static class ElmLiveProbe
     internal static async Task<ElmLiveAssessment> RunAsync(
         BluetoothDeviceInfo? device,
         bool speedOnly,
+        TimeSpan duration,
         TextWriter log,
         CancellationToken cancellationToken)
     {
@@ -30,8 +31,9 @@ internal static class ElmLiveProbe
         };
         connection.Start(ObdAdapterKind.Elm327, device);
         long started = Stopwatch.GetTimestamp();
+        TimeSpan deadline = duration + TimeSpan.FromSeconds(30);
 
-        while (Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(40))
+        while (Stopwatch.GetElapsedTime(started) < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (connection.Fault is { } fault)
@@ -43,7 +45,7 @@ internal static class ElmLiveProbe
             if (snapshot.Connected
                 && snapshot.Readings.Speed.Status == ObdReadingStatus.Valid
                 && snapshot.Statistics is { Samples: >= 5 } statistics
-                && statistics.Elapsed >= TimeSpan.FromSeconds(10)
+                && statistics.Elapsed >= duration
                 && (speedOnly || HasCompleteTelemetry(snapshot.Readings)))
             {
                 return new(device?.Name ?? connection.Latest.DeviceName ?? "OBDII", true, snapshot);
@@ -53,7 +55,7 @@ internal static class ElmLiveProbe
         }
 
         throw new TimeoutException(
-            $"ELM327 telemetry was not verified within 40 seconds. {connection.Latest.Status}");
+            $"ELM327 telemetry was not verified within {deadline.TotalSeconds:F0} seconds. {connection.Latest.Status}");
     }
 
     internal static bool HasCompleteTelemetry(ObdReadings readings)

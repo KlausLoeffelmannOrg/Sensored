@@ -178,10 +178,30 @@ public sealed class ObdAdapterProbeTests
     {
         Assert.True(Program.ValidArguments(["elm327", "OBDII", "--live"]));
         Assert.True(Program.ValidArguments(["elm327", "OBDII", "--live", "--speed-only"]));
+        Assert.True(Program.ValidArguments(["elm327", "00:10:CC:4F:36:03", "--live", "--classic", "--speed-only"]));
+        Assert.True(Program.ValidArguments(["elm327", "--discover", "--live"]));
+        Assert.False(Program.ValidArguments(["elm327", "--discover", "--live", "--classic"]));
+        Assert.False(Program.ValidArguments(["elm327", "OBDII", "--live", "--classic", "--classic"]));
         Assert.False(Program.ValidArguments(["elm327", "OBDII"]));
         Assert.False(Program.ValidArguments(["elm327", "OBDII", "--reset"]));
         Assert.False(Program.ValidArguments(["elm327", " ", "--live"]));
+        Assert.True(Program.ValidArguments(["elm327", "IOS-Vlink", "--live", "--seconds", "15"]));
+        Assert.True(Program.ValidArguments(["elm327", "--discover", "--live", "--seconds", "120", "--speed-only"]));
+        Assert.False(Program.ValidArguments(["elm327", "IOS-Vlink", "--live", "--seconds", "9"]));
+        Assert.False(Program.ValidArguments(["elm327", "IOS-Vlink", "--live", "--seconds"]));
+        Assert.False(Program.ValidArguments(["elm327", "IOS-Vlink", "--live", "--seconds", "15", "--seconds", "20"]));
     }
+
+    [Theory]
+    [InlineData("010C0D0F1011,0902,221E1C,ATSH7E0,ATSH7DF,ATDP", true)]
+    [InlineData("0180", true)]
+    [InlineData("04", false)]
+    [InlineData("010C0D0F10110405", false)]
+    [InlineData("ATSH7E8", false)]
+    [InlineData("2E1E1C00", false)]
+    [InlineData("", false)]
+    public void InfoQueriesAcceptOnlyReadOnlyRequests(string queries, bool expected)
+        => Assert.Equal(expected, Program.ValidArguments(["info", "41:42:86:9B:78:3D", "--query", queries]));
 
     [Fact]
     public void Elm327AssessmentWaitsForEveryPolledMetricButNotUnsupportedBatteryPower()

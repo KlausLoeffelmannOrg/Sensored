@@ -11,12 +11,12 @@ internal enum ConsumptionSource
     None,
 
     /// <summary>
-    ///  Integrated from the reported engine fuel rate (PID 5E).
+    ///  Integrated from the reported engine fuel rate (PID 5E, or PID 9D converted from g/s).
     /// </summary>
     FuelRate,
 
     /// <summary>
-    ///  Estimated from mass air flow (PID 10) with a stoichiometric gasoline mixture.
+    ///  Estimated from mass air flow (PID 10), corrected by commanded lambda and fuel trims when available.
     /// </summary>
     AirFlow,
 
@@ -34,6 +34,14 @@ internal enum ConsumptionSource
 /// <summary>
 ///  Contains one held set of OBD values; NaN marks unavailable or stale measurements.
 /// </summary>
+/// <param name="FuelSystemStatus">The raw PID 03 fuel system 1 status byte.</param>
+/// <param name="CommandedLambda">The commanded equivalence ratio (PID 44).</param>
+/// <param name="ShortTermTrimBank1Percent">The short term fuel trim of bank 1 (PID 06).</param>
+/// <param name="LongTermTrimBank1Percent">The long term fuel trim of bank 1 (PID 07).</param>
+/// <param name="ShortTermTrimBank2Percent">The short term fuel trim of bank 2 (PID 08).</param>
+/// <param name="LongTermTrimBank2Percent">The long term fuel trim of bank 2 (PID 09).</param>
+/// <param name="AbsoluteLoadPercent">The absolute load (PID 43).</param>
+/// <param name="RelativePedalPercent">The relative accelerator pedal position (PID 5A).</param>
 internal readonly record struct ConsumptionSample(
     DateTimeOffset Time,
     double SpeedKph,
@@ -43,7 +51,15 @@ internal readonly record struct ConsumptionSample(
     double MassAirFlowGramsPerSecond,
     double CommandedThrottlePercent,
     double ActualThrottlePercent,
-    double BatteryPercent);
+    double BatteryPercent,
+    double FuelSystemStatus = double.NaN,
+    double CommandedLambda = double.NaN,
+    double ShortTermTrimBank1Percent = double.NaN,
+    double LongTermTrimBank1Percent = double.NaN,
+    double ShortTermTrimBank2Percent = double.NaN,
+    double LongTermTrimBank2Percent = double.NaN,
+    double AbsoluteLoadPercent = double.NaN,
+    double RelativePedalPercent = double.NaN);
 
 /// <summary>
 ///  Summarizes fuel use, distance, driving style and battery state for a span of time.
@@ -70,7 +86,9 @@ internal sealed record ConsumptionBlock(
 ///  Integrates fuel use per minute and aggregates it into blocks of any whole-minute length.
 /// </summary>
 /// <remarks>
-///  Fuel flow prefers PID 5E, then mass air flow. While moving with the engine stopped and a battery
+///  Fuel flow prefers a reported fuel rate (PID 5E or 9D), then mass air flow corrected by commanded
+///  lambda and fuel trims, with deceleration fuel cuts counted as zero flow; see <see cref="FuelFlowModel"/>.
+///  While moving with the engine stopped and a battery
 ///  reading available, the vehicle runs on its battery and fuel flow is zero. Blocks lacking flow data
 ///  fall back to the smoothed fuel-level drop, which requires a known tank capacity.
 /// </remarks>
@@ -94,6 +112,7 @@ internal sealed class ConsumptionTracker
     private readonly TimeSpan _sliceLength;
     private readonly List<Slice> _slices = [];
     private readonly List<double> _levelWindow = [];
+    private readonly FuelFlowModel _flowModel = new();
     private ConsumptionSample? _previous;
     private DateTimeOffset _sessionStart;
 
@@ -163,6 +182,7 @@ internal sealed class ConsumptionTracker
             return;
         }
 
+        FuelFlowEstimate flow = _flowModel.Observe(sample);
         _previous = sample;
         Slice slice = SliceAt(sample.Time);
         slice.Observe(sample, SmoothedLevel(sample.FuelLevelPercent));
@@ -191,15 +211,14 @@ internal sealed class ConsumptionTracker
         {
             slice.BatterySeconds += seconds;
         }
-        else if (double.IsFinite(sample.FuelRateLitersPerHour))
+        else if (flow.Source == FuelFlowSource.MeasuredFuelRate)
         {
-            slice.MeasuredLiters += sample.FuelRateLitersPerHour * seconds / 3600d;
+            slice.MeasuredLiters += flow.LitersPerHour * seconds / 3600d;
             slice.FuelRateSeconds += seconds;
         }
-        else if (double.IsFinite(sample.MassAirFlowGramsPerSecond))
+        else if (flow.Source is FuelFlowSource.MafLambdaTrim or FuelFlowSource.MafStoich or FuelFlowSource.FuelCut)
         {
-            slice.MeasuredLiters += sample.MassAirFlowGramsPerSecond * seconds
-                / (StoichiometricAirFuelRatio * FuelDensityGramsPerLiter);
+            slice.MeasuredLiters += flow.LitersPerHour * seconds / 3600d;
             slice.AirFlowSeconds += seconds;
         }
         else
