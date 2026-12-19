@@ -9,7 +9,9 @@ namespace Sensored;
 /// <remarks>The UI reads a bounded tail only while visible. Recordings never use that lossy tail.</remarks>
 internal sealed class ObdRawTrafficCollector : IAsyncDisposable
 {
+    internal const int MaximumDurationMinutes = 30;
     private const int TailCapacity = 500;
+    private static readonly TimeSpan s_flushInterval = TimeSpan.FromSeconds(1);
     private readonly Channel<Work> _queue = Channel.CreateBounded<Work>(new BoundedChannelOptions(4096)
     {
         SingleReader = true,
@@ -21,7 +23,9 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
     private readonly Task _worker;
     private StreamWriter? _writer;
     private System.Threading.Timer? _timer;
+    private System.Threading.Timer? _flushTimer;
     private long _recordingStarted;
+    private long _lastFlush;
     private long _recordingId;
     private long _version;
     private string? _filePath;
@@ -31,9 +35,9 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
 
     internal ObdRawTrafficCollector(TimeSpan? maximumDuration = null)
     {
-        _maximumDuration = maximumDuration ?? TimeSpan.FromMinutes(1);
+        _maximumDuration = maximumDuration ?? TimeSpan.FromMinutes(MaximumDurationMinutes);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_maximumDuration, TimeSpan.Zero);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(_maximumDuration, TimeSpan.FromMinutes(1));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(_maximumDuration, TimeSpan.FromMinutes(MaximumDurationMinutes));
         _worker = Task.Run(RunAsync);
     }
 
@@ -48,11 +52,11 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
         }
     }
 
-    internal Task StartRecordingAsync(string path)
+    internal Task StartRecordingAsync(string path, ObdDiagnosticEntry? context = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        return SendAsync(new(null, path, Completion: new(TaskCreationOptions.RunContinuationsAsynchronously)));
+        return SendAsync(new(context, path, Completion: new(TaskCreationOptions.RunContinuationsAsynchronously)));
     }
 
     internal Task StopRecordingAsync()
@@ -100,7 +104,14 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
                     _writer = new StreamWriter(new FileStream(path, FileMode.CreateNew,
                         FileAccess.Write, FileShare.Read, 4096, useAsync: true));
+                    if (work.Entry is { } context)
+                    {
+                        await _writer.WriteLineAsync(JsonSerializer.Serialize(context)).ConfigureAwait(false);
+                        await _writer.FlushAsync().ConfigureAwait(false);
+                    }
+
                     _recordingStarted = Stopwatch.GetTimestamp();
+                    _lastFlush = _recordingStarted;
                     long id = ++_recordingId;
                     lock (_gate)
                     {
@@ -111,6 +122,11 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
 
                     _timer = new System.Threading.Timer(_ => QueueAutomaticStop(id), null,
                         _maximumDuration, Timeout.InfiniteTimeSpan);
+                    _flushTimer = new System.Threading.Timer(
+                        callback: _ => _queue.Writer.TryWrite(new(null, RecordingId: id)),
+                        state: null,
+                        dueTime: s_flushInterval,
+                        period: s_flushInterval);
                 }
                 else if (work.Stop)
                 {
@@ -130,6 +146,8 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
                     if (_writer is { } writer)
                     {
                         await writer.WriteLineAsync(JsonSerializer.Serialize(entry)).ConfigureAwait(false);
+                        await FlushIfDueAsync(writer, immediate: entry.IsWarning || entry.Direction == "STATE")
+                            .ConfigureAwait(false);
                     }
 
                     lock (_gate)
@@ -142,6 +160,10 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
                         _tail.Enqueue(entry);
                         _version++;
                     }
+                }
+                else if (work.RecordingId == _recordingId && _writer is { } writer)
+                {
+                    await FlushIfDueAsync(writer, immediate: false).ConfigureAwait(false);
                 }
 
                 work.Completion?.TrySetResult();
@@ -173,6 +195,15 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
         }
     }
 
+    private async Task FlushIfDueAsync(StreamWriter writer, bool immediate)
+    {
+        if (immediate || Stopwatch.GetElapsedTime(_lastFlush) >= s_flushInterval)
+        {
+            await writer.FlushAsync().ConfigureAwait(false);
+            _lastFlush = Stopwatch.GetTimestamp();
+        }
+    }
+
     private void QueueAutomaticStop(long id)
     {
         if (!_queue.Writer.TryWrite(new(null, Stop: true, RecordingId: id))
@@ -187,6 +218,8 @@ internal sealed class ObdRawTrafficCollector : IAsyncDisposable
     {
         _timer?.Dispose();
         _timer = null;
+        _flushTimer?.Dispose();
+        _flushTimer = null;
         if (_writer is { } writer)
         {
             _writer = null;

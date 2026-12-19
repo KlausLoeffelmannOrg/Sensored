@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Windows.Devices.Bluetooth;
@@ -262,7 +263,30 @@ internal static class BlueDriverProbe
         => request.All(char.IsAsciiHexDigit)
             && ((request.Length == 4 && (request.StartsWith("01", StringComparison.Ordinal)
                     || request.StartsWith("09", StringComparison.Ordinal)))
+                || (request.Length == 5 && request.StartsWith("01", StringComparison.Ordinal)
+                    && request[4] is >= '1' and <= '9')
+                || (request.Length is >= 6 and <= 14 && request.Length % 2 == 0
+                    && request.StartsWith("01", StringComparison.Ordinal))
                 || (request.Length == 6 && request.StartsWith("22", StringComparison.Ordinal)));
+
+    /// <summary>
+    ///  Recognizes probe-only tokens: adapter-local LMI, connection-parameter logging/requests and pauses.
+    /// </summary>
+    internal static bool IsProbeToken(string token)
+        => token is "LMI" or "LMX0" or "PARAMS" or "FAST" || IsDelay(token, out _);
+
+    /// <summary>
+    ///  Recognizes a probe-only pause token such as <c>W100</c> (milliseconds, 1-5000).
+    /// </summary>
+    internal static bool IsDelay(string token, out int milliseconds)
+    {
+        milliseconds = 0;
+
+        return token.Length > 1
+            && token[0] == 'W'
+            && int.TryParse(token.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out milliseconds)
+            && milliseconds is > 0 and <= 5000;
+    }
 
     internal static Task<BlueDriverAssessment> RunAsync(string deviceIdOrAddress, bool live, TextWriter log,
         CancellationToken cancellationToken)
@@ -278,7 +302,7 @@ internal static class BlueDriverProbe
     {
         foreach (string query in queries)
         {
-            if (!IsReadOnlyQuery(query))
+            if (!IsReadOnlyQuery(query) && !IsProbeToken(query))
             {
                 throw new ArgumentException($"'{query}' is not a read-only 01xx, 09xx or 22xxxx request.");
             }
@@ -290,6 +314,18 @@ internal static class BlueDriverProbe
             ? BluetoothLEDevice.FromBluetoothAddressAsync(address)
             : BluetoothLEDevice.FromIdAsync(deviceIdOrAddress)).AsTask(connection.Token))
             ?? throw new InvalidOperationException($"BLE device '{deviceIdOrAddress}' could not be opened.");
+        long opened = Stopwatch.GetTimestamp();
+        BluetoothLEPreferredConnectionParametersRequest? preferred = null;
+        string DescribeParameters()
+        {
+            BluetoothLEConnectionParameters parameters = device.GetConnectionParameters();
+
+            return FormattableString.Invariant(
+                $"interval={parameters.ConnectionInterval * 1.25:0.##} ms, latency={parameters.ConnectionLatency}, supervision={parameters.LinkTimeout * 10} ms");
+        }
+
+        device.ConnectionParametersChanged += (_, _) => log.WriteLine(
+            $"[{Stopwatch.GetElapsedTime(opened).TotalSeconds:0.000}s] CONNECTION PARAMETERS CHANGED: {DescribeParameters()}");
         GattDeviceServicesResult services = await device.GetGattServicesForUuidAsync(BgxIdentityProbe.ServiceUuid,
             BluetoothCacheMode.Uncached).AsTask(connection.Token);
         Check(services.Status, "Opening BGX streaming service");
@@ -333,6 +369,7 @@ internal static class BlueDriverProbe
         }
 
         BlueDriverResponseFramer framer = new();
+        long lastSent = Stopwatch.GetTimestamp();
         Lock receiveLock = new();
         TaskCompletionSource<string>? pending = null;
         TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs> onData = (_, e) =>
@@ -343,7 +380,7 @@ internal static class BlueDriverProbe
             byte[] decoded = BlueDriverCodec.Transform(wire);
             lock (receiveLock)
             {
-                log.WriteLine($"DATA RX HEX: {Convert.ToHexString(wire)} -> '{Printable(decoded)}'");
+                log.WriteLine($"DATA RX HEX: {Convert.ToHexString(wire)} -> '{Printable(decoded)}' +{Stopwatch.GetElapsedTime(Volatile.Read(ref lastSent)).TotalMilliseconds:0} ms");
                 try
                 {
                     if (framer.Append(decoded) is { } response)
@@ -360,7 +397,7 @@ internal static class BlueDriverProbe
         TypedEventHandler<GattCharacteristic, GattValueChangedEventArgs> onControl = (sender, e) =>
         {
             CryptographicBuffer.CopyToByteArray(e.CharacteristicValue, out byte[] bytes);
-            log.WriteLine($"{(sender.Uuid == CommandUuid ? "CMD" : "STATUS")} RX HEX: {Convert.ToHexString(bytes)}");
+            log.WriteLine($"{(sender.Uuid == CommandUuid ? "CMD" : "STATUS")} RX HEX: {Convert.ToHexString(bytes)} +{Stopwatch.GetElapsedTime(Volatile.Read(ref lastSent)).TotalMilliseconds:0} ms");
         };
 
         data.ValueChanged += onData;
@@ -390,13 +427,17 @@ internal static class BlueDriverProbe
 
                 byte[] wire = BlueDriverCodec.EncodeCommand(command);
                 await log.WriteLineAsync($"CMD TX '{command}' HEX: {Convert.ToHexString(wire)}");
+                long sent = Stopwatch.GetTimestamp();
+                Volatile.Write(ref lastSent, sent);
                 using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(5));
                 await WriteAsync(cmd, wire, timeout.Token);
+                await log.WriteLineAsync($"  write completed +{Stopwatch.GetElapsedTime(sent).TotalMilliseconds:0} ms");
                 try
                 {
                     string text = await response.Task.WaitAsync(timeout.Token);
-                    await log.WriteLineAsync($"  <- '{Printable(Encoding.ASCII.GetBytes(text))}'");
+                    await log.WriteLineAsync(
+                        $"  <- {Stopwatch.GetElapsedTime(sent).TotalMilliseconds:0} ms '{Printable(Encoding.ASCII.GetBytes(text))}'");
                     return text;
                 }
                 catch (OperationCanceledException e) when (!cancellationToken.IsCancellationRequested)
@@ -432,6 +473,32 @@ internal static class BlueDriverProbe
             List<BlueDriverReading> queried = [];
             foreach (string query in queries)
             {
+                if (IsDelay(query, out int delayMilliseconds))
+                {
+                    await Task.Delay(delayMilliseconds, cancellationToken);
+
+                    continue;
+                }
+
+                if (query == "PARAMS")
+                {
+                    await log.WriteLineAsync(
+                        $"[{Stopwatch.GetElapsedTime(opened).TotalSeconds:0.000}s] PARAMS {DescribeParameters()}");
+
+                    continue;
+                }
+
+                if (query == "FAST")
+                {
+                    preferred?.Dispose();
+                    preferred = device.RequestPreferredConnectionParameters(
+                        BluetoothLEPreferredConnectionParameters.ThroughputOptimized);
+                    await log.WriteLineAsync(
+                        $"[{Stopwatch.GetElapsedTime(opened).TotalSeconds:0.000}s] FAST requested: {preferred.Status}");
+
+                    continue;
+                }
+
                 string response;
                 try
                 {
@@ -446,9 +513,12 @@ internal static class BlueDriverProbe
                     query,
                     response,
                     query.StartsWith("01", StringComparison.Ordinal)
-                        ? BlueDriverPid.Describe(query, response)
+                        ? query.Length > 5 ? response : BlueDriverPid.Describe(query[..4], response)
+                        : query is "LMI" or "LMX0" ? response
                         : BlueDriverPid.DescribeRaw(query, response)));
             }
+
+            preferred?.Dispose();
 
             if (!live)
             {
