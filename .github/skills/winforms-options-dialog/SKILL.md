@@ -121,3 +121,6 @@ not to repeat captions or announce every decorative label.
 2. Test large fonts/text scale, DPI and narrow viewports: editors, picker values,
    category headers and pinned actions remain readable or deliberately scrollable.
 3. Verify keyboard/screen-reader context and OK/Apply/Cancel/picker-cancel behavior.
+4. Run the [hosted-view size validator](../winforms-high-dpi-fluent-layout/SKILL.md#hosted-view-size-validator)
+   on every category page at 100% and after a 2x font/DPI round trip. No page may be wider than its
+   host's `ClientSize`, scroll horizontally, or keep a larger minimum after the round trip.

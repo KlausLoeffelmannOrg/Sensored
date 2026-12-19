@@ -11,20 +11,23 @@ internal sealed record ElmLiveAssessment(
 internal static class ElmLiveProbe
 {
     internal static async Task<ElmLiveAssessment> RunAsync(
-        BluetoothDeviceInfo device,
+        BluetoothDeviceInfo? device,
         bool speedOnly,
         TextWriter log,
         CancellationToken cancellationToken)
     {
-        if (device.Kind != BluetoothDeviceKind.LowEnergy)
-        {
-            throw new ArgumentException("ELM327 assessment requires the OBDII Bluetooth LE adapter.");
-        }
-
         await using ObdLinkConnection connection = new(
             speedOnly: speedOnly,
             searchDuration: TimeSpan.FromSeconds(30));
         connection.RawTrafficReceived += entry => log.WriteLine($"{entry.Direction}: {entry.Message}");
+        string? lastStatus = null;
+        connection.Changed += snapshot =>
+        {
+            if (snapshot.Status != Interlocked.Exchange(ref lastStatus, snapshot.Status))
+            {
+                log.WriteLine($"Status: {snapshot.Status}");
+            }
+        };
         connection.Start(ObdAdapterKind.Elm327, device);
         long started = Stopwatch.GetTimestamp();
 
@@ -43,7 +46,7 @@ internal static class ElmLiveProbe
                 && statistics.Elapsed >= TimeSpan.FromSeconds(10)
                 && (speedOnly || HasCompleteTelemetry(snapshot.Readings)))
             {
-                return new(device.Name, true, snapshot);
+                return new(device?.Name ?? connection.Latest.DeviceName ?? "OBDII", true, snapshot);
             }
 
             await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);

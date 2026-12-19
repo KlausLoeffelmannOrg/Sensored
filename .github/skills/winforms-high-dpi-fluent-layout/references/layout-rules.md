@@ -62,6 +62,8 @@ Avoid `DateTimePicker` and `MonthCalendar` by default. That is an accessibility 
 
 A UserControl that is a tab, wizard, or complex-form view part uses `AutoScaleMode.Inherit`. The host owns scaling. Do not set `Font` on that view or make it a second DPI root. An explicit `Font` on a hosted `ContainerControl` is skipped by the parent's font scale and does not receive `OnFontChanged` when only the host font changes. An explicit `Font` on a non-container child can be bounds-scaled while its font stays. A top-level window or an intentional scaling-root custom control may set its own `AutoScaleMode`.
 
+A hosted view's width and height never exceed the host's `ClientSize` unless the content truly needs it, and then the host scrolls. Never derive a view's `MinimumSize` or a host's `AutoScrollMinSize` from `GetPreferredSize(Size.Empty)`. It echoes stretched editor bounds and unwrapped captions, and AutoScale multiplies the result on every font or DPI change. See the [hosted-view size validator](../SKILL.md#hosted-view-size-validator).
+
 ## Working-area cap
 
 After a dialog is placed, cap the outer window to `Screen.FromControl(this).WorkingArea` and call `PerformLayout`. Re-evaluate on DPI or monitor change. Do not invent a fixed height, and do not apply the main-window 75/80 ratios to a small modal. `AutoScroll` keeps the footer reachable. This runs from the main partial, not from `InitializeComponent`.

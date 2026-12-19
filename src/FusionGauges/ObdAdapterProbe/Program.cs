@@ -14,8 +14,10 @@ internal static class Program
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
         ObdAdapterProbe bluedriver <exact-name-or-address> [--live] [--pair] [--query <requests>]
         ObdAdapterProbe bluedriver <exact-name-or-address> --session <seconds>
-        ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only]
+        ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only] [--classic]
+        ObdAdapterProbe elm327 --discover --live [--speed-only]
         ObdAdapterProbe info <exact-name>
+        ObdAdapterProbe uart <BLE-address> [--encrypt] [--listen <seconds>] [--commands <list>]
 
         list/inspect discover and read service metadata only; they send no adapter commands.
         info connects through the auto-classified transport (classic SPP or BLE UART) and runs a
@@ -38,8 +40,15 @@ internal static class Program
         Any other service is rejected; nothing is written, cleared or actuated.
         bluedriver --session runs the production ObdLinkConnection (as Sensored does) for 5-240 s
         and logs timestamped raw traffic, connection transitions and faults.
-        elm327 --live assesses the FFF0 UART using the production ELM327 library connection,
+        elm327 --live assesses the OBDII adapter using the production ELM327 library connection,
         standard adapter setup and read-only mode 01 polling; --speed-only measures speed cadence.
+        --classic uses the classic Serial Port Profile (RFCOMM) entry of a dual-mode clone instead of
+        its FFF0 BLE UART; --discover uses Sensored's paired discovery, alternating LE and classic.
+        uart triages an unknown BLE adapter: it subscribes to every notifiable vendor characteristic,
+        listens passively, then writes each command (default: \r, ATI, ATZ, ATRV, STI, 0100) to every
+        writable vendor characteristic in each advertised write mode, logging timestamped raw bytes and
+        the ELM reply class. --encrypt requires an encrypted link on every characteristic. --commands
+        accepts only the read-only allow-list (safe AT/ST identity and formatting, Mode 01/09).
         Close other adapter apps first. Operate only while parked.
         """;
 
@@ -66,6 +75,8 @@ internal static class Program
         int timeoutSeconds = args[0] switch
         {
             "info" => 240,
+            "uart" => 240,
+            "elm327" => 120,
             "bluedriver" => 300,
             _ => 60
         };
@@ -79,6 +90,16 @@ internal static class Program
 
         try
         {
+            if (args[0] == "uart")
+            {
+                return await RunGattUartMatrixAsync(args, stop.Token);
+            }
+
+            if (args is ["elm327", "--discover", ..])
+            {
+                return await RunElmLiveAsync(device: null, args, stop.Token);
+            }
+
             BluetoothDeviceInfo device;
             if (args[0] != "list" && TryParseAddress(args[1], out ulong address))
             {
@@ -104,6 +125,23 @@ internal static class Program
                         token: stop.Token);
                 }
 
+                if (args[0] == "elm327" && args.Contains("--classic"))
+                {
+                    using BluetoothDevice classic = await BluetoothDevice.FromBluetoothAddressAsync(address)
+                        .AsTask(stop.Token)
+                        ?? throw new InvalidOperationException($"Classic device '{args[1]}' could not be opened.");
+                    BluetoothDeviceInfo classicInfo = new(
+                        classic.DeviceId,
+                        classic.Name,
+                        args[1],
+                        BluetoothDeviceKind.Classic,
+                        classic.DeviceInformation.Pairing.IsPaired,
+                        null,
+                        []);
+
+                    return await RunElmLiveAsync(classicInfo, args, stop.Token);
+                }
+
                 using BluetoothLEDevice opened = await BluetoothLEDevice.FromBluetoothAddressAsync(address)
                     .AsTask(stop.Token)
                     ?? throw new InvalidOperationException($"BLE device '{args[1]}' could not be opened.");
@@ -123,7 +161,8 @@ internal static class Program
                         new()
                         {
                             IncludeUnpaired = false,
-                            IncludeClassic = args[0] is "list" or "inspect" or "info",
+                            IncludeClassic = args[0] is "list" or "inspect" or "info"
+                                || (args[0] == "elm327" && args.Contains("--classic")),
                             IncludeAdvertisements = false
                         },
                         stop.Token);
@@ -133,7 +172,11 @@ internal static class Program
                     return 0;
                 }
 
-                device = SelectDevice(devices, args[1]);
+                device = SelectDevice(
+                    args[0] == "elm327" && args.Contains("--classic")
+                        ? [.. devices.Where(candidate => candidate.Kind == BluetoothDeviceKind.Classic)]
+                        : devices,
+                    args[1]);
             }
 
             if (args[0] == "bluedriver")
@@ -158,14 +201,7 @@ internal static class Program
 
             if (args[0] == "elm327")
             {
-                Console.Error.WriteLine("ELM327 live assessment: standard setup + read-only mode 01 PIDs.");
-                ElmLiveAssessment result = await ElmLiveProbe.RunAsync(
-                    device: device,
-                    speedOnly: args is [_, _, _, "--speed-only"],
-                    log: Console.Error,
-                    cancellationToken: stop.Token);
-                Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
-                return 0;
+                return await RunElmLiveAsync(device, args, stop.Token);
             }
 
             Console.Error.WriteLine($"Inspecting {device.Name} ({device.Kind}); no adapter commands sent.");
@@ -289,6 +325,89 @@ internal static class Program
         return 0;
     }
 
+    private static async Task<int> RunGattUartMatrixAsync(string[] args, CancellationToken token)
+    {
+        TryParseAddress(args[1], out ulong address);
+        int listenIndex = Array.IndexOf(args, "--listen");
+        int commandsIndex = Array.IndexOf(args, "--commands");
+        TimeSpan listen = TimeSpan.FromSeconds(listenIndex < 0
+            ? 3
+            : int.Parse(args[listenIndex + 1], CultureInfo.InvariantCulture));
+        IReadOnlyList<string> commands = commandsIndex < 0
+            ? GattUartMatrixProbe.DefaultCommands
+            : SplitCommands(args[commandsIndex + 1]);
+
+        Console.Error.WriteLine("GATT UART matrix: read-only allow-listed commands on every vendor endpoint.");
+        GattUartMatrixAssessment result = await GattUartMatrixProbe.RunAsync(
+            address: address,
+            commands: commands,
+            requireEncryption: args.Contains("--encrypt"),
+            listen: listen,
+            log: Console.Error,
+            cancellationToken: token);
+        Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
+
+        return result.AnyResponse
+            ? 0
+            : 1;
+    }
+
+    /// <summary>
+    ///  Accepts <c>uart &lt;BLE-address&gt;</c> followed by distinct <c>--encrypt</c>,
+    ///  <c>--listen &lt;0-60&gt;</c> and <c>--commands &lt;allow-listed commands&gt;</c> options.
+    /// </summary>
+    internal static bool IsGattUartArguments(string[] args)
+    {
+        if (args is not ["uart", var selector, ..] || !TryParseAddress(selector, out _))
+        {
+            return false;
+        }
+
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        for (int i = 2; i < args.Length; i++)
+        {
+            if (!seen.Add(args[i]))
+            {
+                return false;
+            }
+
+            if (args[i] == "--listen")
+            {
+                if (i + 1 >= args.Length
+                    || !int.TryParse(args[++i], NumberStyles.None, CultureInfo.InvariantCulture, out int seconds)
+                    || seconds > 60)
+                {
+                    return false;
+                }
+            }
+            else if (args[i] == "--commands")
+            {
+                if (i + 1 >= args.Length
+                    || SplitCommands(args[++i]) is not { Length: > 0 } commands
+                    || !commands.All(GattUartMatrixProbe.IsSafeCommand))
+                {
+                    return false;
+                }
+            }
+            else if (args[i] != "--encrypt")
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///  Splits a comma-separated command list; the token <c>CR</c> denotes a bare carriage return.
+    /// </summary>
+    private static string[] SplitCommands(string text)
+        => [.. text
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(command => command.Equals("CR", StringComparison.OrdinalIgnoreCase)
+                ? ""
+                : command.ToUpperInvariant())];
+
     private static async Task<IReadOnlyList<BluetoothDeviceInfo>> WatchNearbyAsync(
         IBluetoothDeviceScanner scanner,
         CancellationToken token)
@@ -318,13 +437,51 @@ internal static class Program
             || (args is ["inspect", var selector] && !string.IsNullOrWhiteSpace(selector))
             || (args is ["info", var infoSelector] && !string.IsNullOrWhiteSpace(infoSelector))
             || IsBlueDriverArguments(args)
-            || (args is ["elm327", _, "--live"] or ["elm327", _, "--live", "--speed-only"]
-                && !string.IsNullOrWhiteSpace(args[1]))
+            || IsGattUartArguments(args)
+            || IsElm327Arguments(args)
             || (args is ["probe", var target, var service, var write, var notify]
                 && !string.IsNullOrWhiteSpace(target)
                 && Guid.TryParse(service, out Guid s) && s != Guid.Empty
                 && Guid.TryParse(write, out Guid w) && w != Guid.Empty
                 && Guid.TryParse(notify, out Guid n) && n != Guid.Empty);
+
+    /// <summary>
+    ///  Accepts <c>elm327 &lt;selector&gt; --live</c> followed by distinct <c>--speed-only</c> and
+    ///  <c>--classic</c> options, or <c>elm327 --discover --live [--speed-only]</c>, which uses the
+    ///  production paired discovery across the Bluetooth LE and classic entries.
+    /// </summary>
+    internal static bool IsElm327Arguments(string[] args)
+    {
+        if (args is not ["elm327", var selector, "--live", .. var options]
+            || string.IsNullOrWhiteSpace(selector)
+            || options.Distinct(StringComparer.Ordinal).Count() != options.Length)
+        {
+            return false;
+        }
+
+        string[] allowed = selector == "--discover"
+            ? ["--speed-only"]
+            : ["--speed-only", "--classic"];
+
+        return options.All(option => allowed.Contains(option, StringComparer.Ordinal));
+    }
+
+    private static async Task<int> RunElmLiveAsync(
+        BluetoothDeviceInfo? device,
+        string[] args,
+        CancellationToken cancellationToken)
+    {
+        Console.Error.WriteLine(
+            $"ELM327 live assessment ({device?.Kind.ToString() ?? "paired discovery"}): standard setup + read-only mode 01 PIDs.");
+        ElmLiveAssessment result = await ElmLiveProbe.RunAsync(
+            device: device,
+            speedOnly: args.Contains("--speed-only"),
+            log: Console.Error,
+            cancellationToken: cancellationToken);
+        Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
+
+        return 0;
+    }
 
     /// <summary>
     ///  Accepts <c>bluedriver &lt;selector&gt;</c> followed by any distinct combination of
