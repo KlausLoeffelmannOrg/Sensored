@@ -778,6 +778,14 @@ the first targeted retry starts one second after cleanup instead of five. Failed
 keep the five-second delay. **Raw OBD2** includes connection status and the failed command on
 timeouts. Terminal cleanup errors are surfaced and require restarting the app.
 
+For an intermittent connection, select **Raw OBD2 → Record** while parked, before enabling
+OBD2 or powering the adapter. Capture continues across reconnects and other tabs for up to
+30 minutes. After the drive, select **Stop** while parked. The displayed `.jsonl` file is under
+`RawObd` in the configured recording folder. It includes build versions, Bluetooth transport
+and GATT session events, and raw adapter messages. Failed commands record whether the write
+stalled or the adapter prompt was missing, and session records show why the app stopped or
+retried. Review the file before sharing: raw replies can include vehicle identifiers.
+
 Once OBD has connected, three stacked instruments occupy the left half of the
 existing map content area; the map keeps its zoom control and takes the right half. Temporary
 staleness or disconnect leaves the column visible with unavailable readings and a reconnecting

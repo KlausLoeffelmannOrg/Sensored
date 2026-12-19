@@ -31,8 +31,9 @@ partial class ObdRawTabView
         _toolbar.Name = "_toolbar";
         _toolbar.TabIndex = 0;
         _recordButton.Name = "_recordButton";
-        _recordButton.Text = "Record (1 minute max)";
-        _recordButton.AccessibleName = "Record raw OBD messages for at most one minute";
+        _recordButton.Text = "Record";
+        _recordButton.AccessibleName = "Start raw OBD diagnostic recording";
+        _recordButton.ToolTipText = "Start before connecting to capture discovery and reconnects";
         _recordButton.Click += OnRecordClick;
         _stopButton.Name = "_stopButton";
         _stopButton.Text = "Stop";

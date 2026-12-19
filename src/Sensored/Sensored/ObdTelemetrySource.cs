@@ -74,6 +74,11 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
                 traffic: rawTraffic);
         }
 
+        if (rawTraffic is not null)
+        {
+            transports = new DiagnosticTransportFactory(transports, rawTraffic);
+        }
+
         _connection = new(searchDuration: searchDuration, scanner: scanner, inspector: inspector, transports: transports);
         _connection.RawTrafficReceived += rawTraffic;
         _connection.Changed += OnConnectionChanged;
@@ -108,7 +113,7 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
             outage = null;
         }
 
-        Volatile.Write(ref _latest, new(true, snapshot.Connected, snapshot.Readings, snapshot.Status)
+        ObdTelemetrySnapshot current = new(true, snapshot.Connected, snapshot.Readings, snapshot.Status)
         {
             DeviceName = snapshot.DeviceName,
             Vehicle = Volatile.Read(ref _vehicle),
@@ -117,14 +122,21 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
             HasConnected = snapshot.HasConnected,
             ConnectionGeneration = generation,
             ReconnectOutage = outage
-        });
-        if (!string.Equals(snapshot.Status, previous.Status, StringComparison.Ordinal))
+        };
+        Volatile.Write(ref _latest, current);
+        if (current.Connected != previous.Connected
+            || current.Searching != previous.Searching
+            || !string.Equals(current.Status, previous.Status, StringComparison.Ordinal))
         {
-            _rawTraffic?.Invoke(new(DateTimeOffset.UtcNow, "INFO", snapshot.Status));
+            _rawTraffic?.Invoke(new(DateTimeOffset.UtcNow, "STATE", DescribeConnection(current)));
         }
 
-        ReadingChanged?.Invoke(Latest);
+        ReadingChanged?.Invoke(current);
     }
+
+    internal static string DescribeConnection(ObdTelemetrySnapshot snapshot)
+        => FormattableString.Invariant(
+            $"{snapshot.Status}; device={snapshot.DeviceName}; connected={snapshot.Connected}; searching={snapshot.Searching}; generation={snapshot.ConnectionGeneration}; outageMs={snapshot.ReconnectOutage?.TotalMilliseconds:F0}");
 
     /// <summary>
     ///  Keeps the identity pending while the VIN is decoded, so a profile is chosen only once.
@@ -170,5 +182,41 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
         await _disposed.CancelAsync().ConfigureAwait(false);
         await _connection.DisposeAsync().ConfigureAwait(false);
         _disposed.Dispose();
+    }
+
+    /// <summary>
+    ///  Observes BLE state before the session translates faults into OBD status messages.
+    /// </summary>
+    private sealed class DiagnosticTransportFactory(
+        IBluetoothTransportFactory inner,
+        Action<ObdDiagnosticEntry> publish) : IBluetoothTransportFactory
+    {
+        private int _attempt;
+
+        public IBluetoothTransport Create(BluetoothDeviceProfile profile)
+        {
+            IBluetoothTransport transport = inner.Create(profile);
+            int attempt = Interlocked.Increment(ref _attempt);
+            transport.ConnectionStateChanged += (_, change) =>
+            {
+                string message = $"transport={attempt}; {change.PreviousState} -> {change.State}";
+                if (change.Error is { } error)
+                {
+                    Exception root = error.GetBaseException();
+                    message += $"; {error.GetType().Name}: {error.Message}; root={root.GetType().Name}"
+                        + $" (0x{root.HResult:X8}): {root.Message}";
+                }
+
+                publish(new(
+                    Timestamp: DateTimeOffset.UtcNow,
+                    Direction: "TRANSPORT",
+                    Message: message,
+                    IsWarning: change.Error is not null
+                        || (change.PreviousState == BluetoothConnectionState.Connected
+                            && change.State == BluetoothConnectionState.Disconnected)));
+            };
+
+            return transport;
+        }
     }
 }

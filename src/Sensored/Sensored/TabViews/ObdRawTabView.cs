@@ -29,7 +29,7 @@ internal sealed partial class ObdRawTabView : UserControl
         _stopButton.Enabled = snapshot.Recording && error is null;
         _captureStatus.Text = error is not null ? $"Capture incomplete: {error}"
             : snapshot.Recording
-            ? "Recording (automatic stop after 1 minute)"
+            ? $"Recording (up to {ObdRawTrafficCollector.MaximumDurationMinutes} min; includes reconnects)"
             : snapshot.FilePath is { } path ? $"Saved: {path}" : "Live adapter TX/RX; latest 500 messages";
         _captureStatus.ToolTipText = _captureStatus.Text;
         if (snapshot.Version == _version)

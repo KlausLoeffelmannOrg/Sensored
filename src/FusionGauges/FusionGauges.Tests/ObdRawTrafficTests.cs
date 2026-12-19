@@ -53,6 +53,87 @@ public sealed class ObdRawTrafficTests
     }
 
     [Fact]
+    public async Task CaptureCanBeArmedBeforeTheFirstConnectionAndContinuesAcrossReconnect()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"warp-raw-obd-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            await using ObdRawTrafficCollector collector = new();
+            DateTimeOffset armed = DateTimeOffset.UtcNow;
+            ObdDiagnosticEntry context = new(armed, "CAPTURE", "adapter=BlueDriver; OBD2 off");
+            ObdDiagnosticEntry[] expected =
+            [
+                context,
+                new(armed.AddSeconds(1), "STATE", "connecting"),
+                new(armed.AddSeconds(2), "TX", "010D"),
+                new(armed.AddSeconds(7), "STATE", "disconnected"),
+                new(armed.AddSeconds(8), "STATE", "connecting"),
+                new(armed.AddSeconds(9), "RX", "410D24")
+            ];
+            await collector.StartRecordingAsync(path, context);
+
+            using (StreamReader reader = new(new FileStream(
+                path: path,
+                mode: FileMode.Open,
+                access: FileAccess.Read,
+                share: FileShare.ReadWrite)))
+            {
+                string? header = await reader.ReadLineAsync(TestContext.Current.CancellationToken);
+                Assert.NotNull(header);
+                Assert.Equal(context, JsonSerializer.Deserialize<ObdDiagnosticEntry>(header));
+            }
+
+            foreach (ObdDiagnosticEntry entry in expected.Skip(1))
+            {
+                collector.Publish(entry);
+            }
+
+            await collector.StopRecordingAsync();
+            string[] lines = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
+            Assert.Equal(expected, lines.Select(line => JsonSerializer.Deserialize<ObdDiagnosticEntry>(line)));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task FinalCommandIsFlushedWhileRecordingRemainsOpenAndTrafficIsSilent()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"warp-raw-obd-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            await using ObdRawTrafficCollector collector = new();
+            await collector.StartRecordingAsync(path);
+            ObdDiagnosticEntry sent = new(DateTimeOffset.UtcNow, "TX", "010D");
+            collector.Publish(sent);
+
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+            while (true)
+            {
+                using StreamReader reader = new(new FileStream(
+                    path: path,
+                    mode: FileMode.Open,
+                    access: FileAccess.Read,
+                    share: FileShare.ReadWrite));
+                if (await reader.ReadLineAsync(timeout.Token) is { } line)
+                {
+                    Assert.Equal(sent, JsonSerializer.Deserialize<ObdDiagnosticEntry>(line));
+                    Assert.True(collector.ReadSnapshot().Recording);
+                    break;
+                }
+
+                await Task.Delay(20, timeout.Token);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task DeadlineClosesAndFlushesAnIdleRecordingWithoutAnyUiOrFurtherMessages()
     {
         string path = Path.Combine(Path.GetTempPath(), $"warp-raw-obd-{Guid.NewGuid():N}.jsonl");

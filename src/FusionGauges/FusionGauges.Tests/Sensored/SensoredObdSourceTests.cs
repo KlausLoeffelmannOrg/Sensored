@@ -102,13 +102,42 @@ public sealed class SensoredObdSourceTests
         Transport first = Assert.Single(devices.Transports);
         first.StopReplies = true;
 
-        await WaitUntilAsync(() => source.Latest.ConnectionGeneration == 2 && source.Latest.Speed is not null);
+        static bool IsReconnected(ObdDiagnosticEntry entry)
+            => entry.Direction == "STATE" && entry.Message.Contains(
+                "connected=True; searching=False; generation=2; outageMs=", StringComparison.Ordinal);
+
+        await WaitUntilAsync(() => source.Latest.ConnectionGeneration == 2
+            && source.Latest.Speed is not null && traffic.Any(IsReconnected));
         Assert.Contains(traffic, entry => entry.Message.Contains(
             "OBD command '010D' timed out", StringComparison.Ordinal));
+        Assert.Contains(traffic, entry => entry.Direction == "STATE"
+            && entry.Message.Contains("connected=False; searching=True; generation=1", StringComparison.Ordinal));
         Assert.DoesNotContain(traffic, entry => entry.Message == "0902");
         Assert.InRange(source.Latest.ReconnectOutage!.Value, TimeSpan.Zero, TimeSpan.FromSeconds(4));
         Assert.Equal(1, first.DisposeCount);
         Assert.Equal(1, devices.WatchCount);
+    }
+
+    [Fact]
+    public async Task BlueDriverTransportFaultRetainsTheUnderlyingBluetoothError()
+    {
+        Devices devices = new() { DeviceName = "BlueDriver-Test", BlueDriver = true };
+        System.Collections.Concurrent.ConcurrentQueue<ObdDiagnosticEntry> traffic = new();
+        await using ObdTelemetrySource source = new(
+            scanner: devices,
+            inspector: devices,
+            transports: devices,
+            adapter: ObdAdapterKind.BlueDriver,
+            rawTraffic: traffic.Enqueue);
+
+        await WaitUntilAsync(() => source.Latest.Speed is not null);
+        Assert.Single(devices.Transports).FailLink();
+        await WaitUntilAsync(() => !source.Latest.Connected);
+
+        ObdDiagnosticEntry fault = Assert.Single(traffic, entry => entry.Direction == "TRANSPORT" && entry.IsWarning);
+        Assert.Contains("Connected -> Faulted", fault.Message, StringComparison.Ordinal);
+        Assert.Contains("0x80070005", fault.Message, StringComparison.Ordinal);
+        Assert.Contains("GATT failure", fault.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -333,6 +362,14 @@ public sealed class SensoredObdSourceTests
         internal System.Collections.Concurrent.ConcurrentQueue<string> Commands { get; } = new();
         internal TimeSpan SpeedReplyDelay { get; init; }
         internal int DisposeCount { get; private set; }
+
+        internal void FailLink()
+        {
+            BluetoothException failure = new("The link failed.",
+                new System.Runtime.InteropServices.COMException("GATT failure", unchecked((int)0x80070005)));
+            TransitionTo(BluetoothConnectionState.Faulted, failure);
+            _receive.Writer.TryComplete(failure);
+        }
 
         public override Task ConnectAsync(CancellationToken cancellationToken)
         {

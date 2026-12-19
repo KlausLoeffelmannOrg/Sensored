@@ -362,7 +362,8 @@ internal static class Program
                 }
 
                 string[] queries = SplitQueries(args[++i]);
-                if (queries.Length == 0 || !queries.All(BlueDriverProbe.IsReadOnlyQuery))
+                if (queries.Length == 0 || !queries.All(query => BlueDriverProbe.IsReadOnlyQuery(query)
+                    || BlueDriverProbe.IsProbeToken(query)))
                 {
                     return false;
                 }
