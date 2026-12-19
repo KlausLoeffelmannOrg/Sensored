@@ -500,6 +500,116 @@ public sealed class ConsumptionTests
             Assert.Equal(0, view.HistogramBlockCount);
         });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ConsumptionSummaryStaysReadableAtItsNarrowestSplitterPosition(bool liveEconomy)
+        => D2DTestEnvironment.RunOnSta(() =>
+        {
+            using Form form = D2DTestEnvironment.CreateOffscreenForm();
+            form.AutoScaleMode = AutoScaleMode.Font;
+            form.Font = new Font("Segoe UI", 12f);
+            form.ClientSize = new Size(964, 420);
+            ConsumptionTabView view = new() { Dock = DockStyle.Fill };
+            form.Controls.Add(view);
+            form.Show();
+
+            SplitContainer split = Field<SplitContainer>(view, "_split");
+            Assert.Same(view, split.Parent);
+            Assert.Equal(FixedPanel.Panel1, split.FixedPanel);
+            Assert.IsType<ConsumptionHistogram>(Assert.Single(split.Panel2.Controls.Cast<Control>()));
+            Assert.Same(Field<TableLayoutPanel>(view, "_summaryLayout"), Assert.Single(split.Panel1.Controls.Cast<Control>()));
+
+            view.PresentProfile(null, @"C:\Users\driver\OneDrive\Sensored\Consumption\VeryLongFolderNameWithoutBreaks");
+            view.Present([], null, 50d, new FuelTank(60d, 0d), D2DFuelUnit.Liters, 5);
+
+            if (liveEconomy)
+            {
+                view.PresentInstantaneousEconomy(12.3d, "L/100 km", "Mass air flow");
+            }
+
+            int startWidth = 0;
+            foreach ((float points, int width) in new[] { (12f, 964), (24f, 1900), (12f, 964) })
+            {
+                form.Font = new Font("Segoe UI", points);
+                form.ClientSize = new Size(width, 420 * (int)(points / 12f));
+                split.SplitterDistance = split.Panel1MinSize;
+                form.PerformLayout();
+                Application.DoEvents();
+
+                Assert.Equal(split.Panel1MinSize, split.SplitterDistance);
+                Assert.False(split.Panel1.HorizontalScroll.Visible);
+                Assert.Empty(FindOversizedViews(view)
+                    .Concat(FindOversizedViews(split.Panel1))
+                    .Concat(FindOversizedViews(split.Panel2)));
+                AssertSummaryLabelsAreNotClipped(view);
+
+                if (startWidth == 0)
+                {
+                    startWidth = split.Panel1MinSize;
+                }
+            }
+
+            // AutoScale rounds the Designer margins (4 -> 10 -> 5 px), so allow that rounding but no
+            // growth from a measured width being fed back as a minimum.
+            Assert.InRange(split.Panel1MinSize, startWidth - 3, startWidth + startWidth / 20 + 3);
+            Assert.True(split.Panel2MinSize >= form.Font.Height * 10);
+        });
+
+    [Fact]
+    public void ConsumptionSummaryWidthRoundTripsThroughUserSettingsInLogicalPixels()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"sensored-split-{Guid.NewGuid():N}");
+        string path = Path.Combine(folder, "settings.json");
+        try
+        {
+            D2DTestEnvironment.RunOnSta(() =>
+            {
+                using (WinFormsUserSettingsService settings = Settings(path))
+                using (Form form = CreateConsumptionHost(out ConsumptionTabView view))
+                {
+                    view.AttachSettings(settings);
+                    Assert.False(settings.TryGet(DemoSettings.ConsumptionSummaryWidthKey, out int _));
+                    SplitContainer split = Field<SplitContainer>(view, "_split");
+
+                    // Layout-driven moves must not be persisted as user choices.
+                    split.SplitterDistance = split.Panel1MinSize + 20;
+                    Assert.False(settings.TryGet(DemoSettings.ConsumptionSummaryWidthKey, out int _));
+
+                    int target = split.Panel1MinSize + 60;
+                    split.OnSplitterMoving(new SplitterCancelEventArgs(target, 0, target, 0));
+                    split.SplitterDistance = target;
+                    split.OnSplitterMoved(new SplitterEventArgs(target, 0, target, 0));
+                    Assert.True(settings.TryGet(DemoSettings.ConsumptionSummaryWidthKey, out int saved));
+                    Assert.Equal(view.LogicalSummaryWidth, saved);
+                    Assert.Equal((int)Math.Round(target * 96d / view.DeviceDpi), saved);
+                    settings.Flush();
+                }
+
+                using WinFormsUserSettingsService restarted = Settings(path);
+                Assert.True(restarted.TryGet(DemoSettings.ConsumptionSummaryWidthKey, out int restoredLogical));
+                using (Form form = CreateConsumptionHost(out ConsumptionTabView view))
+                {
+                    view.AttachSettings(restarted);
+                    Assert.InRange(view.LogicalSummaryWidth, restoredLogical - 1, restoredLogical + 1);
+
+                    SplitContainer split = Field<SplitContainer>(view, "_split");
+                    Assert.True(view.TryRestoreSummaryWidth(100_000));
+                    Assert.Equal(split.Width - split.SplitterWidth - split.Panel2MinSize, split.SplitterDistance);
+                    Assert.True(view.TryRestoreSummaryWidth(1));
+                    Assert.Equal(split.Panel1MinSize, split.SplitterDistance);
+                    Assert.False(view.TryRestoreSummaryWidth(-5));
+                }
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
     [Fact]
     public void OptionsConsumptionPageRoundTripsItsValues()
         => D2DTestEnvironment.RunOnSta(() =>
@@ -704,6 +814,146 @@ public sealed class ConsumptionTests
         }
     }
 
+    [Fact]
+    public void AirFlowEstimateAppliesCommandedLambdaAndBankAveragedTrims()
+    {
+        FuelFlowEstimate stoich = FuelFlowModel.Estimate(
+            Sample(0, speedKph: 50, rpm: 2000, airFlow: 29.4),
+            idleRpm: FuelFlowModel.DefaultIdleRpm);
+        FuelFlowEstimate corrected = FuelFlowModel.Estimate(
+            Sample(0, speedKph: 50, rpm: 2000, airFlow: 29.4) with
+            {
+                CommandedLambda = 0.8,
+                ShortTermTrimBank1Percent = 4,
+                LongTermTrimBank1Percent = 6,
+                ShortTermTrimBank2Percent = -2,
+                LongTermTrimBank2Percent = 2
+            },
+            idleRpm: FuelFlowModel.DefaultIdleRpm);
+        FuelFlowEstimate bank1Only = FuelFlowModel.Estimate(
+            Sample(0, speedKph: 50, rpm: 2000, airFlow: 29.4) with { LongTermTrimBank1Percent = 10 },
+            idleRpm: FuelFlowModel.DefaultIdleRpm);
+
+        Assert.Equal(FuelFlowSource.MafStoich, stoich.Source);
+        Assert.Equal(2d * 3600d / ConsumptionTracker.FuelDensityGramsPerLiter, stoich.LitersPerHour, 6);
+        Assert.Equal(FuelFlowSource.MafLambdaTrim, corrected.Source);
+        Assert.Equal(2.5d * 1.05d * 3600d / ConsumptionTracker.FuelDensityGramsPerLiter, corrected.LitersPerHour, 6);
+        Assert.Equal(FuelFlowSource.MafLambdaTrim, bank1Only.Source);
+        Assert.Equal(2.2d * 3600d / ConsumptionTracker.FuelDensityGramsPerLiter, bank1Only.LitersPerHour, 6);
+    }
+
+    [Fact]
+    public void ReportedFuelRateIsPreferredAndImplausibleLambdaFallsBackToStoich()
+    {
+        FuelFlowEstimate measured = FuelFlowModel.Estimate(
+            Sample(0, speedKph: 50, rpm: 2000, fuelRate: 5, airFlow: 30) with
+            {
+                FuelSystemStatus = 4,
+                CommandedLambda = 0.8
+            },
+            idleRpm: FuelFlowModel.DefaultIdleRpm);
+        FuelFlowEstimate implausible = FuelFlowModel.Estimate(
+            Sample(0, speedKph: 50, rpm: 2000, airFlow: 29.4) with { CommandedLambda = 3.9 },
+            idleRpm: FuelFlowModel.DefaultIdleRpm);
+        FuelFlowEstimate stopped = FuelFlowModel.Estimate(
+            Sample(0, speedKph: 50, rpm: 0, airFlow: 29.4),
+            idleRpm: FuelFlowModel.DefaultIdleRpm);
+
+        Assert.Equal(new FuelFlowEstimate(LitersPerHour: 5, Source: FuelFlowSource.MeasuredFuelRate), measured);
+        Assert.Equal(FuelFlowSource.MafStoich, implausible.Source);
+        Assert.Equal(2d * 3600d / ConsumptionTracker.FuelDensityGramsPerLiter, implausible.LitersPerHour, 6);
+        Assert.Equal(new FuelFlowEstimate(LitersPerHour: 0, Source: FuelFlowSource.EngineStopped), stopped);
+    }
+
+    [Fact]
+    public void FuelCutRequiresLowDemandWithStatusAndAllSignalsWithoutIt()
+    {
+        ConsumptionSample coasting = Sample(0, speedKph: 80, rpm: 2000, airFlow: 8, commanded: 1);
+        double idle = FuelFlowModel.DefaultIdleRpm;
+
+        Assert.Equal(
+            FuelFlowSource.FuelCut,
+            FuelFlowModel.Estimate(coasting with { FuelSystemStatus = 4 }, idle).Source);
+        Assert.Equal(0d, FuelFlowModel.Estimate(coasting with { FuelSystemStatus = 4 }, idle).LitersPerHour);
+
+        // The same open-loop bit under power is load enrichment, not a fuel cut.
+        Assert.Equal(
+            FuelFlowSource.MafStoich,
+            FuelFlowModel.Estimate(coasting with { FuelSystemStatus = 4, CommandedThrottlePercent = 80 }, idle).Source);
+
+        // A closed-loop status overrides the heuristic.
+        Assert.Equal(
+            FuelFlowSource.MafStoich,
+            FuelFlowModel.Estimate(coasting with { FuelSystemStatus = 2, AbsoluteLoadPercent = 10 }, idle).Source);
+
+        // Without PID 03 the heuristic needs engine speed above idle, a closed throttle and a low load.
+        Assert.Equal(
+            FuelFlowSource.FuelCut,
+            FuelFlowModel.Estimate(coasting with { AbsoluteLoadPercent = 10 }, idle).Source);
+        Assert.Equal(FuelFlowSource.MafStoich, FuelFlowModel.Estimate(coasting, idle).Source);
+        Assert.Equal(
+            FuelFlowSource.MafStoich,
+            FuelFlowModel.Estimate(coasting with { AbsoluteLoadPercent = 10, Rpm = 1100 }, idle).Source);
+        Assert.Equal(
+            FuelFlowSource.MafStoich,
+            FuelFlowModel.Estimate(coasting with { AbsoluteLoadPercent = 25 }, idle).Source);
+    }
+
+    [Fact]
+    public void FuelCutIsIntegratedAsZeroAirFlowFuel()
+    {
+        ConsumptionTracker tracker = new();
+        for (int second = 0; second <= 60; second++)
+        {
+            tracker.Observe(Sample(second, speedKph: 72, rpm: 2000, airFlow: 8, commanded: 0) with { FuelSystemStatus = 4 });
+        }
+
+        ConsumptionBlock session = tracker.Session(double.NaN)!;
+
+        Assert.Equal(ConsumptionSource.AirFlow, session.Source);
+        Assert.Equal(0d, session.Liters);
+        Assert.Equal(1.2d, session.Kilometers, 6);
+    }
+
+    [Fact]
+    public void InstantEconomySmoothesFlowAndReportsDistanceEconomyFromWalkingSpeed()
+    {
+        InstantFuelEconomy economy = new();
+        economy.Observe(Sample(0, speedKph: 100, rpm: 2000, fuelRate: 10));
+
+        Assert.Equal(10d, economy.LitersPerHour, 6);
+        Assert.Equal(10d, economy.LitersPer100Km, 6);
+        Assert.Equal(FuelFlowSource.MeasuredFuelRate, economy.Source);
+
+        economy.Observe(Sample(1, speedKph: 100, rpm: 2000, fuelRate: 20));
+        double alpha = 1d - Math.Exp(-1d);
+
+        Assert.Equal(10d + 10d * alpha, economy.LitersPerHour, 6);
+        Assert.Equal(economy.LitersPerHour, economy.LitersPer100Km, 6);
+
+        economy.Observe(Sample(2, speedKph: 100, rpm: 2000, airFlow: 8, commanded: 0) with { FuelSystemStatus = 4 });
+
+        Assert.Equal(FuelFlowSource.FuelCut, economy.Source);
+        Assert.True(economy.LitersPerHour < 10d + 10d * alpha);
+
+        // A gap restarts the smoothing; at walking pace only L/h is meaningful.
+        economy.Observe(Sample(10, speedKph: 3, rpm: 800, airFlow: 2.94));
+
+        Assert.Equal(FuelFlowSource.MafStoich, economy.Source);
+        Assert.Equal(0.2d * 3600d / ConsumptionTracker.FuelDensityGramsPerLiter, economy.LitersPerHour, 6);
+        Assert.True(double.IsNaN(economy.LitersPer100Km));
+
+        economy.Observe(Sample(11, speedKph: 50, rpm: 1500));
+
+        Assert.Equal(FuelFlowSource.None, economy.Source);
+        Assert.True(double.IsNaN(economy.LitersPerHour));
+
+        economy.Reset();
+
+        Assert.Null(economy.UpdatedAt);
+        Assert.True(double.IsNaN(economy.Economy(D2DFuelUnit.Liters)));
+    }
+
     private static ConsumptionSample Sample(
         int second,
         double speedKph = double.NaN,
@@ -731,6 +981,84 @@ public sealed class ConsumptionTests
             SettingsFileProvider = () => new FileInfo(path),
             SaveMode = UserSettingsSaveMode.ExplicitFlush
         });
+
+    private static Form CreateConsumptionHost(out ConsumptionTabView view)
+    {
+        Form form = D2DTestEnvironment.CreateOffscreenForm();
+        form.AutoScaleMode = AutoScaleMode.Font;
+        form.Font = new Font("Segoe UI", 12f);
+        form.ClientSize = new Size(964, 420);
+        view = new ConsumptionTabView { Dock = DockStyle.Fill };
+        form.Controls.Add(view);
+        form.Show();
+        Application.DoEvents();
+
+        return form;
+    }
+
+    private static void AssertSummaryLabelsAreNotClipped(ConsumptionTabView view)
+    {
+        TableLayoutPanel layout = Field<TableLayoutPanel>(view, "_summaryLayout");
+        foreach (Label label in layout.Controls.OfType<Label>())
+        {
+            // AutoEllipsis labels (car name, VIN, folder) may shorten by design; all others must fit.
+            if (!label.Visible || label.AutoEllipsis)
+            {
+                continue;
+            }
+
+            int unbreakable = label.Text
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(word => TextRenderer.MeasureText(word, label.Font, Size.Empty, TextFormatFlags.NoPadding).Width)
+                .DefaultIfEmpty(0)
+                .Max() + label.Padding.Horizontal;
+            Size wrapped = label.GetPreferredSize(new Size(label.Width, 0));
+            Assert.True(
+                label.Width >= unbreakable - 1,
+                $"{label.Name} '{label.Text}' is {label.Width} wide but needs {unbreakable}.");
+            Assert.True(
+                label.Height >= wrapped.Height - 1,
+                $"{label.Name} '{label.Text}' is {label.Height} high but needs {wrapped.Height}.");
+            Assert.True(
+                label.Right <= layout.ClientSize.Width,
+                $"{label.Name} ends at {label.Right} beyond {layout.ClientSize.Width}.");
+        }
+    }
+
+    private static IEnumerable<string> FindOversizedViews(Control host, int tolerance = 2)
+    {
+        Size client = host.ClientSize - host.Padding.Size;
+        foreach (Control child in host.Controls)
+        {
+            if (!child.Visible)
+            {
+                continue;
+            }
+
+            Size preferred = child.GetPreferredSize(new Size(client.Width, 0));
+            if (child.Width > client.Width + tolerance
+                || child.MinimumSize.Width + child.Margin.Horizontal > client.Width + tolerance
+                || preferred.Width > client.Width + tolerance)
+            {
+                yield return $"{host.Name}/{child.Name}: width {child.Width}, minimum {child.MinimumSize.Width}, "
+                    + $"preferred {preferred.Width} > client {client.Width}";
+            }
+
+            if (host is not ScrollableControl { AutoScroll: true }
+                && child.MinimumSize.Height + child.Margin.Vertical > client.Height + tolerance)
+            {
+                yield return $"{host.Name}/{child.Name}: minimum height {child.MinimumSize.Height} "
+                    + $"> client {client.Height} without a scrolling host";
+            }
+        }
+
+        if (host is ScrollableControl { AutoScroll: true } viewport
+            && viewport.HorizontalScroll.Visible)
+        {
+            yield return $"{host.Name}: horizontal scrolling at {viewport.AutoScrollMinSize.Width} "
+                + $"for client {viewport.ClientSize.Width}";
+        }
+    }
 
     private static T Field<T>(object target, string name)
         => (T)target.GetType()

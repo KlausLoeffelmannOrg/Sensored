@@ -178,6 +178,7 @@ namespace Sensored
             _statusStrip.SizeChanged += OnStatusStripSizeChanged;
             Disposed += OnMainFormDisposed;
             ApplyDisplayOptions();
+            _consumptionTabHost.AttachSettings(_userSettings);
             UpdateTabletFrameStatus();
             UpdateCommandStates();
             UpdateTelemetryStatus();

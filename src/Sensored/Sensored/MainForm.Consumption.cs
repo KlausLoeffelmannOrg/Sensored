@@ -16,10 +16,14 @@ public partial class MainForm
 {
     private static readonly TimeSpan s_consumptionSampleInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan s_consumptionPresentInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan s_instantEconomyPresentInterval = TimeSpan.FromMilliseconds(250);
     private const double SlowMetricMaximumAgeSeconds = 15d;
     private const double FastMetricMaximumAgeSeconds = 3d;
+    private const double FuelSystemStatusMaximumAgeSeconds = 5d;
+    private const double FuelCorrectionMaximumAgeSeconds = 30d;
 
     private readonly ConsumptionTracker _consumption = new();
+    private readonly InstantFuelEconomy _instantEconomy = new();
     private FuelFillDetector _fillDetector = new();
     private FuelTank _fuelTank = FuelTank.Unknown;
     private FuelFillEvent? _pendingFill;
@@ -29,6 +33,8 @@ public partial class MainForm
     private DateTimeOffset _lastConsumptionSample;
     private long _lastConsumptionPresent;
     private int _presentedConsumptionVersion = -1;
+    private long _lastInstantEconomyPresent;
+    private int _presentedInstantEconomyVersion = -1;
     private bool _consumptionConnected;
     private bool _fillPromptOpen;
     private double _lastFuelLevelPercent = double.NaN;
@@ -146,10 +152,12 @@ public partial class MainForm
         {
             _consumptionConnected = true;
             ObserveFuelLevel(snapshot.Readings.FuelLevel);
+            ConsumptionSample sample = CreateConsumptionSample(snapshot, now);
+            _instantEconomy.Observe(sample);
             if (now - _lastConsumptionSample >= s_consumptionSampleInterval)
             {
                 _lastConsumptionSample = now;
-                _consumption.Observe(CreateConsumptionSample(snapshot, now));
+                _consumption.Observe(sample);
             }
         }
 
@@ -160,7 +168,57 @@ public partial class MainForm
 
         CheckpointSharedFuelState();
         PresentConsumption(snapshot, now);
+        PresentInstantEconomy();
     }
+
+    private void PresentInstantEconomy()
+    {
+        if (_presentedInstantEconomyVersion == _instantEconomy.Version
+            || (_lastInstantEconomyPresent != 0
+                && Stopwatch.GetElapsedTime(_lastInstantEconomyPresent) < s_instantEconomyPresentInterval))
+        {
+            return;
+        }
+
+        _lastInstantEconomyPresent = Stopwatch.GetTimestamp();
+        _presentedInstantEconomyVersion = _instantEconomy.Version;
+        if (_instantEconomy.UpdatedAt is null || _instantEconomy.Source == FuelFlowSource.None)
+        {
+            _consumptionTabHost.ClearInstantaneousEconomy();
+            return;
+        }
+
+        D2DFuelUnit unit = _options.Consumption.FuelUnit;
+        bool imperial = unit == D2DFuelUnit.UsGallons;
+        double economy = _instantEconomy.Economy(unit);
+        if (double.IsFinite(economy))
+        {
+            _consumptionTabHost.PresentInstantaneousEconomy(
+                economy: economy,
+                unit: FuelUnits.EconomySymbol(unit),
+                source: DescribeFuelFlowSource(_instantEconomy.Source));
+
+            return;
+        }
+
+        _consumptionTabHost.PresentInstantaneousEconomy(
+            economy: FuelUnits.FromLiters(_instantEconomy.LitersPerHour, unit),
+            unit: imperial
+                ? "gal/h"
+                : "L/h",
+            source: DescribeFuelFlowSource(_instantEconomy.Source));
+    }
+
+    private static string DescribeFuelFlowSource(FuelFlowSource source)
+        => source switch
+        {
+            FuelFlowSource.EngineStopped => "engine stopped",
+            FuelFlowSource.MeasuredFuelRate => "ECU fuel rate",
+            FuelFlowSource.MafLambdaTrim => "air flow, lambda and trims",
+            FuelFlowSource.MafStoich => "air flow (stoichiometric)",
+            FuelFlowSource.FuelCut => "fuel cut",
+            _ => "unavailable"
+        };
 
     private void ObserveConsumptionDisconnected()
     {
@@ -171,6 +229,7 @@ public partial class MainForm
 
         _fillDetector.ObserveDisconnected();
         _consumption.ObserveDisconnected();
+        _instantEconomy.Reset();
         _consumptionConnected = false;
         PersistFuelState(immediate: true);
     }
@@ -211,17 +270,31 @@ public partial class MainForm
     private static ConsumptionSample CreateConsumptionSample(ObdTelemetrySnapshot snapshot, DateTimeOffset now)
     {
         ObdReadings readings = snapshot.Readings;
+        double fuelRate = Fresh(readings.FuelRate, SlowMetricMaximumAgeSeconds);
+        if (!double.IsFinite(fuelRate))
+        {
+            fuelRate = Fresh(readings.EngineFuelMassRate, SlowMetricMaximumAgeSeconds)
+                * 3600d / ConsumptionTracker.FuelDensityGramsPerLiter;
+        }
 
         return new ConsumptionSample(
             Time: now,
             SpeedKph: Fresh(readings.Speed, FastMetricMaximumAgeSeconds),
             Rpm: Fresh(readings.Rpm, FastMetricMaximumAgeSeconds),
             FuelLevelPercent: Fresh(readings.FuelLevel, SlowMetricMaximumAgeSeconds),
-            FuelRateLitersPerHour: Fresh(readings.FuelRate, SlowMetricMaximumAgeSeconds),
+            FuelRateLitersPerHour: fuelRate,
             MassAirFlowGramsPerSecond: Fresh(readings.MassAirFlow, SlowMetricMaximumAgeSeconds),
             CommandedThrottlePercent: Fresh(readings.CommandedThrottle, FastMetricMaximumAgeSeconds),
             ActualThrottlePercent: Fresh(readings.ActualThrottle, SlowMetricMaximumAgeSeconds),
-            BatteryPercent: Fresh(readings.Battery, SlowMetricMaximumAgeSeconds));
+            BatteryPercent: Fresh(readings.Battery, SlowMetricMaximumAgeSeconds),
+            FuelSystemStatus: Fresh(readings.FuelSystemStatus, FuelSystemStatusMaximumAgeSeconds),
+            CommandedLambda: Fresh(readings.CommandedEquivalenceRatio, FuelCorrectionMaximumAgeSeconds),
+            ShortTermTrimBank1Percent: Fresh(readings.ShortTermFuelTrimBank1, FuelCorrectionMaximumAgeSeconds),
+            LongTermTrimBank1Percent: Fresh(readings.LongTermFuelTrimBank1, FuelCorrectionMaximumAgeSeconds),
+            ShortTermTrimBank2Percent: Fresh(readings.ShortTermFuelTrimBank2, FuelCorrectionMaximumAgeSeconds),
+            LongTermTrimBank2Percent: Fresh(readings.LongTermFuelTrimBank2, FuelCorrectionMaximumAgeSeconds),
+            AbsoluteLoadPercent: Fresh(readings.AbsoluteLoad, FastMetricMaximumAgeSeconds),
+            RelativePedalPercent: Fresh(readings.RelativeAcceleratorPedal, FastMetricMaximumAgeSeconds));
 
         double Fresh(ObdMetric metric, double maximumAgeSeconds)
             => ObdTelemetryView.ReadMetric(metric, snapshot.Connected, now, maximumAgeSeconds);
@@ -442,4 +515,14 @@ public partial class MainForm
     /// </summary>
     private (D2DFuelUnit Unit, double CapacityLiters) FuelDisplay
         => (_options.Consumption.FuelUnit, _vehicleProfile is null ? double.NaN : _fuelTank.CapacityLiters);
+
+    /// <summary>
+    ///  Gets the smoothed live fuel flow (L/h), economy (L/100 km at walking speed and above) and its source.
+    /// </summary>
+    /// <remarks>
+    ///  Updated with every connected live snapshot and cleared on disconnect; use
+    ///  <see cref="InstantFuelEconomy.Version"/> to detect changes.
+    /// </remarks>
+    internal InstantFuelEconomy InstantEconomy
+        => _instantEconomy;
 }
