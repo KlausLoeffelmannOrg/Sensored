@@ -77,53 +77,128 @@ internal sealed class ObdRecordingCompanion : IAsyncDisposable
     {
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
     };
+    /// <summary>Gets the free space the journal leaves on its drive before it stops itself.</summary>
+    internal const long DefaultMinimumFreeBytes = 2L * 1024 * 1024 * 1024;
+
+    private const string JournalPrefix = "Sensored-obd-";
+    private const string JournalSuffix = ".writing";
+    private const int FreeSpaceCheckInterval = 2048;
+    private static readonly TimeSpan s_staleJournalAge = TimeSpan.FromHours(6);
+
     private readonly Channel<JournalEntry> _inputs = Channel.CreateBounded<JournalEntry>(
         new BoundedChannelOptions(8192) { SingleReader = true });
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"Sensored-obd-{Guid.NewGuid():N}.writing");
+    private readonly string _path;
+    private readonly long _minimumFreeBytes;
     private readonly Task _writer;
     private Exception? _fault;
     private long _lastSequence = -1;
 
-    internal ObdRecordingCompanion()
+    /// <summary>Starts a journal that Windows deletes when it is closed, even after a crash.</summary>
+    /// <param name="directory">The journal folder; the temporary folder when omitted.</param>
+    /// <param name="minimumFreeBytes">The free space below which journaling stops instead of filling the drive.</param>
+    internal ObdRecordingCompanion(string? directory = null, long minimumFreeBytes = DefaultMinimumFreeBytes)
     {
-        FileStream file = new(_path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        directory ??= Path.GetTempPath();
+        DeleteStaleJournals(directory, DateTime.UtcNow - s_staleJournalAge);
+        _path = Path.Combine(directory, $"{JournalPrefix}{Guid.NewGuid():N}{JournalSuffix}");
+        _minimumFreeBytes = minimumFreeBytes;
+        FileStream file = new(
+            _path,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.Read | FileShare.Delete,
+            bufferSize: 4096,
+            FileOptions.DeleteOnClose);
         _writer = Task.Run(() => WriteAsync(file));
     }
 
-    internal Exception? Fault => Volatile.Read(ref _fault) ?? _writer.Exception?.GetBaseException();
+    /// <summary>Gets the reason the journal stopped, or <see langword="null"/> while it is complete.</summary>
+    internal Exception? Fault => Volatile.Read(ref _fault);
     internal long LastSequence => Interlocked.Read(ref _lastSequence);
+    internal string JournalPath => _path;
     internal static bool IsLegacyHeader(string? header)
         => header == LegacyHeader;
 
+    /// <summary>
+    ///  Appends one input. After a fault the input is dropped: the journal only serves exact replay,
+    ///  so live fusion continues and <see cref="ExportAsync"/> reports the fault instead.
+    /// </summary>
     internal void Publish(SensorEnvelope input, ObdFusionState state)
     {
-        if (Fault is { } fault)
+        if (Fault is not null)
         {
-            throw new IOException("OBD input journal failed; deterministic recording is unavailable.", fault);
+            return;
         }
 
         if (!_inputs.Writer.TryWrite(new(new(input, state), null)))
         {
-            IOException overflow = new("OBD input journal overflowed; no complete companion can be published.");
-            Interlocked.CompareExchange(ref _fault, overflow, null);
-            throw overflow;
+            Interlocked.CompareExchange(
+                ref _fault,
+                new IOException("OBD input journal overflowed; no complete companion can be published."),
+                null);
+            _inputs.Writer.TryComplete();
+
+            return;
         }
 
         Interlocked.Exchange(ref _lastSequence, input.Sequence);
     }
 
+    /// <summary>Deletes journals left behind by earlier builds or crashed sessions.</summary>
+    /// <remarks>Only journals unwritten since <paramref name="olderThanUtc"/> are touched, so a journal
+    ///  that another running instance is still writing is kept.</remarks>
+    internal static void DeleteStaleJournals(string directory, DateTime olderThanUtc)
+    {
+        try
+        {
+            foreach (FileInfo journal in new DirectoryInfo(directory).EnumerateFiles($"{JournalPrefix}*{JournalSuffix}"))
+            {
+                if (journal.LastWriteTimeUtc >= olderThanUtc)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    journal.Delete();
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     internal async Task ExportAsync(string folder, CancellationToken cancellationToken = default)
     {
+        if (Fault is { } earlier)
+        {
+            throw new IOException("OBD input journal cannot be exported.", earlier);
+        }
+
         TaskCompletionSource<long> flushed = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await _inputs.Writer.WriteAsync(new(null, flushed), cancellationToken).ConfigureAwait(false);
-        long length = await flushed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        long length;
+        try
+        {
+            await _inputs.Writer.WriteAsync(new(null, flushed), cancellationToken).ConfigureAwait(false);
+            length = await flushed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is ChannelClosedException or IOException && Fault is not null)
+        {
+            throw new IOException("OBD input journal cannot be exported.", Fault);
+        }
+
         if (Fault is { } fault)
         {
             throw new IOException("OBD input journal cannot be exported.", fault);
         }
 
         string destination = Path.Combine(folder, FileName);
-        await using (FileStream source = new(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        await using (FileStream source = new(
+            _path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         await using (FileStream target = new(destination + ".writing", FileMode.CreateNew, FileAccess.Write, FileShare.Read))
         {
             byte[] buffer = new byte[65536];
@@ -153,6 +228,7 @@ internal sealed class ObdRecordingCompanion : IAsyncDisposable
             await using StreamWriter writer = new(file);
             await writer.WriteLineAsync(Header).ConfigureAwait(false);
             ObdFusionState? previous = null;
+            int sinceFreeSpaceCheck = 0;
             await foreach (JournalEntry entry in _inputs.Reader.ReadAllAsync().ConfigureAwait(false))
             {
                 if (entry.Flush is { } flush)
@@ -162,6 +238,12 @@ internal sealed class ObdRecordingCompanion : IAsyncDisposable
                     flush.TrySetResult(file.Position);
                     flushing = null;
                     continue;
+                }
+
+                if (++sinceFreeSpaceCheck >= FreeSpaceCheckInterval)
+                {
+                    sinceFreeSpaceCheck = 0;
+                    EnsureFreeSpace();
                 }
 
                 ObdRecordedInput recorded = entry.Recorded!;
@@ -184,22 +266,36 @@ internal sealed class ObdRecordingCompanion : IAsyncDisposable
             {
                 pending.Flush?.TrySetException(exception);
             }
+        }
+        finally
+        {
+            // A faulted writer may not have disposed its stream; closing it deletes the journal.
+            try
+            {
+                await file.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (IOException exception)
+            {
+                Interlocked.CompareExchange(ref _fault, exception, null);
+            }
+        }
+    }
 
-            throw;
+    private void EnsureFreeSpace()
+    {
+        DriveInfo drive = new(Path.GetPathRoot(Path.GetFullPath(_path))!);
+        if (drive.AvailableFreeSpace < _minimumFreeBytes)
+        {
+            throw new IOException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"Stopped the OBD input journal: only {drive.AvailableFreeSpace / (1024d * 1024 * 1024):0.0} GB free on {drive.Name}."));
         }
     }
 
     public async ValueTask DisposeAsync()
     {
         _inputs.Writer.TryComplete();
-        try
-        {
-            await _writer.ConfigureAwait(false);
-        }
-        finally
-        {
-            File.Delete(_path);
-        }
+        await _writer.ConfigureAwait(false);
     }
 
     /// <summary>Orders owner observations and export flushes through the same bounded queue.</summary>

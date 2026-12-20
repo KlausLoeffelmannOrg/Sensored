@@ -542,7 +542,7 @@ public sealed class FusionSetupAppTests
             {
                 SetField(form, "_speedDisplayMode", mode);
                 Invoke(form, "ApplySpeedModeOptions");
-                Invoke(form, "UpdateSpeedModeCaption", mode % 3 != 2);
+                Invoke(form, "UpdateSpeedModeCaption", mode % 3 != 2, false);
                 Assert.StartsWith($"{(char)('A' + mode)}:", speed.DisplayModeLabel);
                 Assert.Equal(mode >= 3 ? SpeedUnit.MilesPerHour : SpeedUnit.KilometersPerHour, speed.DisplayUnit);
                 Assert.Equal(mode % 3 == 1, speed.ShowGpsSpeed);

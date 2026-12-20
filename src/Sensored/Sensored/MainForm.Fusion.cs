@@ -18,6 +18,7 @@ public partial class MainForm
     private Exception? _terminalSourceStopFailure;
     private FusionEstimate? _lastFusionEstimate;
     private Exception? _observedFusionFault;
+    private Exception? _observedObdJournalFault;
     private long _displayedFusionSequence = -1;
     private SensorGaugeDashboard? _gaugeDashboard;
 
@@ -368,6 +369,14 @@ public partial class MainForm
         {
             _observedFusionFault = fault;
             ShowError("Full-rate fusion stopped; its trace is incomplete", fault);
+        }
+
+        if (_obdRecording?.Fault is { } journalFault && !ReferenceEquals(journalFault, _observedObdJournalFault))
+        {
+            _observedObdJournalFault = journalFault;
+            _log.Error("OBD input journal stopped; live fusion continues", journalFault);
+            NotifyStatusChange(
+                $"OBD input journal stopped, so recordings exported now cannot replay OBD exactly. {journalFault.Message}");
         }
 
         FusionEstimate? estimate = _fusionSession?.Latest ?? _lastFusionEstimate;

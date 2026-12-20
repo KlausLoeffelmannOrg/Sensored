@@ -295,6 +295,81 @@ public sealed class SensoredObdTests
     }
 
     [Fact]
+    public async Task JournalDeletesItselfAndOnlyStaleOrphans()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"Sensored-journal-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string stale = Path.Combine(folder, "Sensored-obd-stale.writing");
+            string recent = Path.Combine(folder, "Sensored-obd-recent.writing");
+            File.WriteAllText(stale, "x");
+            File.WriteAllText(recent, "x");
+            File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddDays(-1));
+
+            string path;
+            await using (ObdRecordingCompanion journal = new(folder))
+            {
+                path = journal.JournalPath;
+                journal.Publish(Imu(0, Origin), new(Snapshot(36d, Origin), null));
+                Assert.True(File.Exists(path));
+            }
+
+            Assert.False(File.Exists(path));
+            Assert.False(File.Exists(stale));
+            Assert.True(File.Exists(recent));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task JournalStopsOnLowDiskSpaceWithoutDisturbingFusionOrShutdown()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"Sensored-journal-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            ObdRecordingCompanion journal = new(folder, minimumFreeBytes: long.MaxValue);
+            string path = journal.JournalPath;
+            ObdFusionState state = new(Snapshot(36d, Origin), null);
+            for (int index = 0; index < 5000 && journal.Fault is null; index++)
+            {
+                journal.Publish(Imu(index, Origin.AddMilliseconds(index)), state);
+                if (index % 1000 == 999)
+                {
+                    await Task.Delay(50, TestContext.Current.CancellationToken);
+                }
+            }
+
+            await WaitForAsync(() => journal.Fault is not null);
+            Assert.Contains("free", journal.Fault!.Message, StringComparison.Ordinal);
+            journal.Publish(Imu(5001, Origin), state);
+            await Assert.ThrowsAsync<IOException>(() => journal.ExportAsync(folder, TestContext.Current.CancellationToken));
+
+            await journal.DisposeAsync();
+            Assert.False(File.Exists(path));
+            Assert.False(File.Exists(Path.Combine(folder, ObdRecordingCompanion.FileName)));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        static async Task WaitForAsync(Func<bool> condition)
+        {
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            while (!condition())
+            {
+                Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(10));
+                await Task.Delay(10);
+            }
+        }
+    }
+
+    [Fact]
     public void OldRecordingsHaveNoObdAndIncompleteCompanionsFailVisibly()
     {
         string folder = Path.Combine(Path.GetTempPath(), $"Sensored-incomplete-test-{Guid.NewGuid():N}");
