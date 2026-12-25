@@ -10,11 +10,15 @@
   </ItemGroup>
   <ItemGroup>
     <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Windows.Bluetooth\WarpToolkit.Windows.Bluetooth.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Windows.System\WarpToolkit.Windows.System.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors\WarpToolkit.Sensors.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(UsePackageDependency)' == 'false'">
     <ProjectReference Include="@(WarpSourceProject)" />
   </ItemGroup>
   <ItemGroup Condition="'$(UsePackageDependency)' == 'true'">
     <PackageReference Include="WarpToolkit.Windows.Bluetooth" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Windows.System" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Sensors" Version="$(WarpToolkitVersion)" />
   </ItemGroup>
 </Project>

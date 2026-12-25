@@ -19,6 +19,7 @@ internal static class DemoSettings
     internal const string BaseFontPointSizeKey = "Display.BaseFontPointSize";
     internal const string SourceKindKey = "Source.Kind";
     internal const string SerialPortNameKey = "Source.SerialPortName";
+    internal const string SerialDeviceInstanceIdKey = "Source.SerialDeviceInstanceId";
     internal const string SerialGnssProfileKey = "Source.SerialGnssProfile";
     internal const string AccelerationDigitsKey = "Display.AccelerationDigits";
     internal const string GpsDigitsKey = "Display.GpsDigits";
@@ -207,6 +208,8 @@ internal static class DemoSettings
                 settings.Get(WindowsGpsIntervalKey, options.WindowsGpsReportIntervalMilliseconds), 100u, 60000u),
             MaximumRpm = Math.Clamp(settings.Get(MaximumRpmKey, options.MaximumRpm), 1000, 20000),
             SerialPortName = serialPort,
+            SerialDeviceInstanceId = serialPort is null ? null : NormalizeOptional(settings.Get(
+                SerialDeviceInstanceIdKey, options.SerialDeviceInstanceId)),
             SerialGnssProfile = profile,
             AllowReceiverCommandsThisSession = false,
             ReadingFormats = formats,
@@ -279,6 +282,7 @@ internal static class DemoSettings
         settings.Set(WindowsGpsIntervalKey, options.WindowsGpsReportIntervalMilliseconds);
         settings.Set(MaximumRpmKey, options.MaximumRpm);
         settings.Set(SerialPortNameKey, options.SerialPortName ?? string.Empty);
+        settings.Set(SerialDeviceInstanceIdKey, options.SerialDeviceInstanceId ?? string.Empty);
         settings.Set(SerialGnssProfileKey, options.SerialGnssProfile);
         settings.Set(AccelerationDigitsKey, options.ReadingFormats.AccelerationDigits);
         settings.Set(GpsDigitsKey, options.ReadingFormats.GpsDigits);

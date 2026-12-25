@@ -32,6 +32,7 @@
     <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors.Fusion\WarpToolkit.Sensors.Fusion.csproj" />
     <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Sensors.Presentation\WarpToolkit.Sensors.Presentation.csproj" />
     <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Windows.Sensors\WarpToolkit.Windows.Sensors.csproj" />
+    <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.Windows.System\WarpToolkit.Windows.System.csproj" />
     <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms.Sensors.DirectX\WarpToolkit.WinForms.Sensors.DirectX.csproj" />
     <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms\WarpToolkit.WinForms.csproj" />
     <WarpSourceProject Include="$(WarpRoot)src\WarpToolkit.WinForms.Specialized\WarpToolkit.WinForms.Specialized.csproj" />
@@ -51,6 +52,7 @@
     <PackageReference Include="WarpToolkit.Sensors.Fusion" Version="$(WarpToolkitVersion)" />
     <PackageReference Include="WarpToolkit.Sensors.Presentation" Version="$(WarpToolkitVersion)" />
     <PackageReference Include="WarpToolkit.Windows.Sensors" Version="$(WarpToolkitVersion)" />
+    <PackageReference Include="WarpToolkit.Windows.System" Version="$(WarpToolkitVersion)" />
     <PackageReference Include="WarpToolkit.WinForms.Sensors.DirectX" Version="$(WarpToolkitVersion)" />
     <PackageReference Include="WarpToolkit.WinForms" Version="$(WarpToolkitVersion)" />
     <PackageReference Include="WarpToolkit.WinForms.Specialized" Version="$(WarpToolkitVersion)" />

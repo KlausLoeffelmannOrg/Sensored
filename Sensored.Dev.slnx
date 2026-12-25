@@ -27,6 +27,7 @@
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.Windows.Bluetooth\WarpToolkit.Windows.Bluetooth.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.Windows.Interop\WarpToolkit.Windows.Interop.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.Windows.Sensors\WarpToolkit.Windows.Sensors.csproj" />
+    <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.Windows.System\WarpToolkit.Windows.System.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.AppServices\WarpToolkit.WinForms.AppServices.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.DirectX\WarpToolkit.WinForms.DirectX.csproj" />
     <Project Path="..\git-refs\Sensored\WARP\src\WarpToolkit.WinForms.DirectX.CommonControls\WarpToolkit.WinForms.DirectX.CommonControls.csproj" />

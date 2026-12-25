@@ -100,6 +100,11 @@ internal sealed record DemoOptions
     /// </summary>
     internal string? SerialPortName { get; init; }
 
+    /// <summary>
+    ///  Gets the Windows device instance selected alongside the COM alias, when available.
+    /// </summary>
+    internal string? SerialDeviceInstanceId { get; init; }
+
     /// <summary>Gets the requested Windows Location reporting interval, not the observed fix cadence.</summary>
     internal uint WindowsGpsReportIntervalMilliseconds { get; init; } = 1000u;
 
