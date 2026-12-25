@@ -573,7 +573,8 @@ earlier authorization to issue new receiver commands without a fresh stationary 
 Explicit Start retains its parked-vehicle confirmation.
 Active profiles use WARP's shared receiver-consent prompt from either the toolbar or
 **Options → Source**. **Options → Interaction** independently controls this prompt and
-the parked-vehicle confirmation before Start/Restart; both are enabled by default.
+the parked-vehicle confirmation before Start/Restart; both are enabled by default, and
+each prompt says where it can be turned off.
 Disabling the receiver prompt explicitly authorizes temporary commands for selected active
 profiles. Passive mode remains read-only, and live-motion checks and receiver restoration
 are never bypassed. Start while parked and keep the receiver connected.
@@ -1072,6 +1073,8 @@ In **Options → Map / route**, online OSM tiles require explicit permission; wh
 or unavailable the route and current-position marker still display without a basemap.
 Windows 11 downloaded offline map packages cannot supply tiles through this WinForms
 map API. The Map menu reports tile status and offers a retry for failed online tiles.
+Enabling tiles before the first GPS fix zooms the still-uninitialized map to the world
+extent, so tiles load immediately instead of after toggling the Map off and on.
 
 ## Shutdown diagnostics
 

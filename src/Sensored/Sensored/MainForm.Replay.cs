@@ -110,7 +110,7 @@ public partial class MainForm
         }
         catch
         {
-            await _sensorSourceFactory.ConfigureAsync(_options.CreateWindowsSourceOptions()).ConfigureAwait(true);
+            await _sensorSourceFactory.ConfigureAsync(_options).ConfigureAwait(true);
             throw;
         }
 
@@ -199,7 +199,7 @@ public partial class MainForm
                 ResetSessionPresentation();
                 if (_sensorSourceFactory is { } factory)
                 {
-                    await factory.ConfigureAsync(_options.CreateWindowsSourceOptions()).ConfigureAwait(true);
+                    await factory.ConfigureAsync(_options).ConfigureAwait(true);
                 }
                 SetStatus("Replay reset to the start of this part.");
             }
@@ -211,7 +211,7 @@ public partial class MainForm
                 ResetSessionPresentation();
                 if (_sensorSourceFactory is { } factory)
                 {
-                    await factory.ConfigureAsync(_options.CreateWindowsSourceOptions()).ConfigureAwait(true);
+                    await factory.ConfigureAsync(_options).ConfigureAwait(true);
                 }
                 SetStatus("Replay reset to the originally selected part and time.");
             }

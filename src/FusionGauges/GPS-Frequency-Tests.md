@@ -117,3 +117,31 @@ In FusionGauges, select **GPS-Configuration > Serial**, choose the desired real
 GNSS profile, choose COM8 and 100 ms or Dynamic, and explicitly authorize temporary
 receiver commands for this app session. Apply by the next explicit Stop/Start
 while parked. A saved profile alone never authorizes receiver writes.
+
+## A second receiver: u-blox 7 on COM6
+
+Windows reported `1546:01A7` and `u-blox 7 - GPS/GNSS Receiver`. A read-only
+UBX query verified hardware `00070000`, firmware `1.00 (59842)` and protocol
+`14.00`. The receiver did not report an exact module name. The
+[NEO-7 datasheet](https://content.u-blox.com/sites/default/files/products/documents/NEO-7_DataSheet_%28UBX-13003830%29.pdf)
+lists up to 10 Hz for GPS and 1 Hz for GLONASS.
+
+| Mode | Verified interval | Valid fixes / window | Measured fix cadence |
+|---|---:|---:|---:|
+| Passive GPS/QZSS | 1000 ms | 8 / 8 s | 1.00 Hz |
+| GPS/QZSS | 200 ms | 60 / 12 s | 5.00 Hz |
+| GPS/QZSS | 100 ms | 286 / 30 s | 9.53 Hz |
+| GLONASS only | 1000 ms | 45 / 45 s | 1.00 Hz |
+
+The 100 ms case did not deliver every scheduled epoch: all 286 observed RMC
+epochs were valid, so the gap was already present in the incoming navigation
+stream. A separate GLONASS run needed about 20 seconds of acquisition in the
+measurement window before delivering 1 Hz fixes. All temporary settings were
+verified restored, including one case where readback succeeded without a
+configuration ACK. The earlier COM8 receiver was not connected for this run.
+
+From the built `ObdAdapterProbe` harness, use `serial list` to inventory without
+opening any port, `serial gps COM6` to identify and measure without changing
+settings, and `serial gps COM6 --temporary gps 100 --seconds 30` to reproduce the
+temporary 100 ms run while parked. The probe reports receiver interval, navigation
+cadence and valid-fix cadence separately and does not log coordinates.

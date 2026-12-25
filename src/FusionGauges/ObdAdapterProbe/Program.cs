@@ -18,6 +18,13 @@ internal static class Program
         ObdAdapterProbe elm327 --discover --live [--speed-only] [--seconds <10-120>]
         ObdAdapterProbe info <exact-name-or-address> [--query <requests>]
         ObdAdapterProbe uart <BLE-address> [--encrypt] [--listen <seconds>] [--commands <list>]
+        ObdAdapterProbe serial list
+        ObdAdapterProbe serial gps <COM-port> [--seconds <5-120>]
+        ObdAdapterProbe serial gps <COM-port> --temporary <gps|glonass|current> <auto|100-1000 ms> [--seconds <5-120>]
+
+        serial list reads Windows metadata without opening any ports.
+        serial gps opens only the selected port and polls UBX capabilities without changing settings.
+        --temporary permits volatile GNSS/rate changes on an identified receiver only; run parked.
 
         list/inspect discover and read service metadata only; they send no adapter commands.
         info connects through the auto-classified transport (classic SPP or BLE UART) and runs a
@@ -64,6 +71,11 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
+        if (args is ["serial", ..])
+        {
+            return await SerialProbe.RunAsync(args[1..], s_jsonOptions);
+        }
+
         if (args is ["--help"] or ["-h"])
         {
             Console.WriteLine(Usage);

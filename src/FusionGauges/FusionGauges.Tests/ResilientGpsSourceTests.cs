@@ -1,5 +1,6 @@
 using Sensored;
 using WarpToolkit.Sensors;
+using WarpToolkit.Windows.System;
 
 namespace FusionGauges.Tests;
 
@@ -48,16 +49,42 @@ public sealed class ResilientGpsSourceTests
     }
 
     [Fact]
-    public void MissingConfiguredPortProbesAllPortsWithoutReceiverWrites()
+    public void MissingManualPortDoesNotProbeUnrelatedDevices()
     {
         SerialNmeaGpsSourceOptions configured = new() { PortName = "COM6" };
 
-        SerialNmeaGpsSourceOptions resolved = ResilientGpsSource.ResolveSerialOptions(configured, true, ["COM3", "COM4"]);
-
-        Assert.Null(resolved.PortName);
-        Assert.Equal(SerialGnssProfile.Passive, resolved.GnssProfile);
-        Assert.False(resolved.AllowReceiverCommandsThisSession);
+        Assert.Throws<IOException>(() => ResilientGpsSource.ResolveSerialOptions(configured, true, ["COM3", "COM4"]));
         Assert.Equal("COM6", ResilientGpsSource.ResolveSerialOptions(configured, true, ["com6"]).PortName);
+    }
+
+    [Fact]
+    public void RenumberedReceiverReconnectsPassivelyInsteadOfOpeningItsReusedAlias()
+    {
+        SerialNmeaGpsSourceOptions configured = new()
+        {
+            PortName = "COM6",
+            GnssProfile = SerialGnssProfile.Gps,
+            AllowReceiverCommandsThisSession = true
+        };
+
+        SerialNmeaGpsSourceOptions resolved = ResilientGpsSource.ResolveSelectedDevice(
+            configured, true, "receiver", [new("COM6", "other"), new("COM9", "RECEIVER")]);
+
+        Assert.Equal("COM9", resolved.PortName);
+        Assert.False(resolved.AllowReceiverCommandsThisSession);
+        Assert.Same(configured, ResilientGpsSource.ResolveSelectedDevice(
+            configured, true, "receiver", [new("COM6", "receiver")]));
+    }
+
+    [Fact]
+    public void MissingOrAmbiguousIdentityCannotFallBackToTheOldComAlias()
+    {
+        SerialNmeaGpsSourceOptions configured = new() { PortName = "COM6" };
+
+        Assert.Throws<IOException>(() => ResilientGpsSource.ResolveSelectedDevice(
+            configured, false, "receiver", [new("COM6", "another receiver")]));
+        Assert.Throws<IOException>(() => ResilientGpsSource.ResolveSelectedDevice(
+            configured, false, "receiver", [new("COM6", "receiver"), new("COM7", "receiver")]));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)

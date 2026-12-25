@@ -1,10 +1,27 @@
 ﻿using ObdAdapterProbe;
 using WarpToolkit.Windows.Bluetooth;
+using WarpToolkit.Sensors;
 
 namespace FusionGauges.Tests;
 
 public sealed class ObdAdapterProbeTests
 {
+    [Fact]
+    public void SerialProbeRequiresAnExplicitPortAndTemporaryMode()
+    {
+        Assert.True(SerialProbe.TryParse(["gps", "COM6"], out SerialNmeaGpsSourceOptions? passive, out _));
+        Assert.NotNull(passive);
+        Assert.False(passive.AllowReceiverCommandsThisSession);
+        Assert.False(SerialProbe.TryParse(["gps", "auto", "--temporary", "gps", "100"], out _, out _));
+        Assert.False(SerialProbe.TryParse(["gps", "COM6", "--temporary", "gps", "50"], out _, out _));
+        Assert.True(SerialProbe.TryParse(["gps", "COM6", "--temporary", "glonass", "auto", "--seconds", "60"],
+            out SerialNmeaGpsSourceOptions? active, out int seconds));
+        Assert.NotNull(active);
+        Assert.True(active.AllowReceiverCommandsThisSession);
+        Assert.Equal(SerialGnssProfile.Glonass, active.GnssProfile);
+        Assert.Equal(60, seconds);
+    }
+
     [Fact]
     public void ProbeRequiresExplicitValidEndpoints()
     {

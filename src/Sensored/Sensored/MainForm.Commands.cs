@@ -1,8 +1,8 @@
 ﻿using System.Globalization;
-using System.IO.Ports;
 using WarpToolkit.WinForms.Extensions.UI;
 using WarpToolkit.Sensors;
 using WarpToolkit.Windows.Sensors;
+using WarpToolkit.Windows.System;
 using WarpToolkit.WinForms.Symbols;
 using WarpToolkit.WinForms.ToolStrips;
 using WarpToolkit.WinForms.Sensors.DirectX;
@@ -25,6 +25,8 @@ public partial class MainForm
     private static readonly int[] s_replaySpeedChoices = [25, 50, 100, 150, 200, 300];
     private readonly CancellationTokenSource _tileStatusUpdateCancellation = new();
     private int _commandUiThreadId;
+    private SymbolToolStripMenuItem? _serialPortMenu;
+    private bool _serialPortRefreshPending;
     private SymbolToolStripMenuItem[] _serialPortItems = [];
     private SymbolToolStripMenuItem[] _serialProfileItems = [];
     private SymbolToolStripMenuItem[] _gpsTargetRateItems = [];
@@ -435,10 +437,7 @@ public partial class MainForm
             _options.SourceKind == WindowsSensorSourceKind.ImuAndSerialNmeaGps;
         foreach (SymbolToolStripMenuItem item in _serialPortItems)
         {
-            item.Checked = string.Equals(
-                item.Tag as string,
-                _options.SerialPortName ?? string.Empty,
-                StringComparison.OrdinalIgnoreCase);
+            item.Checked = item.Tag is SerialPortInfo port && IsSelectedSerialPort(port);
         }
 
         foreach (SymbolToolStripMenuItem item in _serialProfileItems)
@@ -660,25 +659,6 @@ public partial class MainForm
         {
             Symbol = SensorDemoSymbols.GpsWindows
         };
-        string[] ports = SerialPort.GetPortNames()
-            .Append(_options.SerialPortName ?? string.Empty)
-            .Where(port => !string.IsNullOrWhiteSpace(port))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .Prepend(string.Empty)
-            .ToArray();
-        _serialPortItems = ports.Select(port =>
-        {
-            SymbolToolStripMenuItem item = new(port.Length == 0 ? "Auto-detect" : port)
-            {
-                Tag = port,
-                CheckOnClick = true,
-                Symbol = SensorDemoSymbols.GpsSerial
-            };
-            item.Click += OnSerialGpsOptionCommand;
-
-            return item;
-        }).ToArray();
         _serialProfileItems = Enum.GetValues<SerialGnssProfile>().Select(profile =>
         {
             SymbolToolStripMenuItem item = new(DemoOptions.DescribeGpsProfile(profile))
@@ -693,11 +673,85 @@ public partial class MainForm
         }).ToArray();
         portMenu.Name = "_serialPortMenu";
         profileMenu.Name = "_serialProfileMenu";
-        portMenu.DropDownItems.AddRange(_serialPortItems);
+        _serialPortMenu = portMenu;
+        RefreshSerialPortCommands(portMenu);
         profileMenu.DropDownItems.AddRange(_serialProfileItems);
         // Serial receiver stays a selectable leaf. Nesting these groups under it would make
         // Sources > GPS > Serial NMEA receiver > COM port > Auto-detect a fifth CarMode level.
         _gpsSourceButton.DropDownItems.AddRange([portMenu, profileMenu]);
+    }
+
+    private void RefreshSerialPortCommands(SymbolToolStripMenuItem menu)
+    {
+        List<SerialPortInfo> ports = [new(string.Empty), .. SerialPortInventory.GetPresentPorts()];
+        if (_options.SerialPortName is { } configuredPort && !ports.Any(IsSelectedSerialPort))
+        {
+            ports.Add(new(configuredPort, _options.SerialDeviceInstanceId));
+        }
+
+        if (ports.SequenceEqual(_serialPortItems.Select(item => item.Tag as SerialPortInfo)))
+        {
+            return;
+        }
+
+        // CarMode keeps a snapshot of the submenu items and their layout.
+        bool restoreCarMode = _toolStrip.CarMode;
+        if (restoreCarMode)
+        {
+            _toolStrip.CarMode = false;
+        }
+
+        try
+        {
+            foreach (SymbolToolStripMenuItem oldItem in _serialPortItems)
+            {
+                oldItem.Dispose();
+            }
+
+            _serialPortItems = ports.Select(port =>
+            {
+                string? description = port.BusDescription ?? port.FriendlyName;
+                string label = port.PortName.Length == 0 ? "Auto-detect"
+                    : description is null ? port.PortName : $"{port.PortName} - {description}";
+                SymbolToolStripMenuItem item = new(label)
+                {
+                    Tag = port,
+                    Checked = IsSelectedSerialPort(port),
+                    CheckOnClick = true,
+                    Symbol = SensorDemoSymbols.GpsSerial
+                };
+                item.Click += OnSerialGpsOptionCommand;
+
+                return item;
+            }).ToArray();
+            menu.DropDownItems.AddRange(_serialPortItems);
+        }
+        finally
+        {
+            if (restoreCarMode)
+            {
+                _toolStrip.CarMode = true;
+            }
+        }
+    }
+
+    private bool IsSelectedSerialPort(SerialPortInfo port)
+        => _options.SerialDeviceInstanceId is { } instanceId
+            ? string.Equals(port.InstanceId, instanceId, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(port.PortName, _options.SerialPortName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc/>
+    protected override void WndProc(ref Message m)
+    {
+        const int deviceChange = 0x0219;
+        const int deviceNodesChanged = 0x0007;
+
+        if (m.Msg == deviceChange && m.WParam == deviceNodesChanged)
+        {
+            _serialPortRefreshPending = true;
+        }
+
+        base.WndProc(ref m);
     }
 
     private void SetupGpsTargetRateCommands()
@@ -745,9 +799,10 @@ public partial class MainForm
     {
         DemoOptions selected = sender switch
         {
-            ToolStripMenuItem { Tag: string port } => _options with
+            ToolStripMenuItem { Tag: SerialPortInfo port } => _options with
             {
-                SerialPortName = port.Length == 0 ? null : port
+                SerialPortName = port.PortName.Length == 0 ? null : port.PortName,
+                SerialDeviceInstanceId = port.InstanceId
             },
             ToolStripMenuItem { Tag: SerialGnssProfile profile } => _options with
             {
@@ -775,7 +830,9 @@ public partial class MainForm
             {
                 if (selected.ConfirmGpsReceiverChanges
                     && !WarpToolkit.WinForms.Sensors.DirectX.GpsReceiverCommandConsent.Confirm(
-                    this, selected.CreateWindowsSourceOptions().SerialGpsOptions))
+                    this,
+                    selected.CreateWindowsSourceOptions().SerialGpsOptions,
+                    OptionsDialog.ReceiverConfirmationOptionsHint))
                 {
                     UpdateCommandStates();
 
@@ -789,7 +846,7 @@ public partial class MainForm
             UpdateCommandStates();
             if (_sensorSourceFactory is { IsReplay: false } factory)
             {
-                await factory.ConfigureAsync(selected.CreateWindowsSourceOptions(), allowReceiverWrites: true);
+                await factory.ConfigureAsync(selected, allowReceiverWrites: true);
                 if (_lease is not null)
                 {
                     _runningSourceOptions = _options with { VehicleMount = _activeVehicleMount };
@@ -876,7 +933,9 @@ public partial class MainForm
         {
             if (proposed.ConfirmGpsReceiverChanges
                 && !WarpToolkit.WinForms.Sensors.DirectX.GpsReceiverCommandConsent.Confirm(
-                this, proposed.CreateWindowsSourceOptions().SerialGpsOptions))
+                    this,
+                    proposed.CreateWindowsSourceOptions().SerialGpsOptions,
+                    OptionsDialog.ReceiverConfirmationOptionsHint))
             {
                 return false;
             }
@@ -892,7 +951,10 @@ public partial class MainForm
                 this,
                 "Temporary receiver commands may be sent. Start only while the vehicle "
                     + "is stationary and keep the receiver connected so it can be restored. "
-                    + "Is the vehicle parked?",
+                    + "Is the vehicle parked?"
+                    + Environment.NewLine
+                    + Environment.NewLine
+                    + OptionsDialog.ReceiverConfirmationOptionsHint,
                 "Confirm stationary vehicle",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,
@@ -904,6 +966,12 @@ public partial class MainForm
         if (_shutdownStarted || IsReportingCleanup || IsDisposed || Disposing)
         {
             return;
+        }
+
+        if (_serialPortRefreshPending && _toolStrip.CarModeDepth == 0 && _serialPortMenu is { } menu)
+        {
+            _serialPortRefreshPending = false;
+            RefreshSerialPortCommands(menu);
         }
 
         if (_recordingStopTask is { IsCompleted: true }
@@ -1249,9 +1317,12 @@ public partial class MainForm
 
         DemoOptions previousOptions = _options;
         _options = dialog.Options;
-        bool sourceChanged = new WindowsSensorSourceFactory(previousOptions.CreateWindowsSourceOptions())
-            .CreateGpsSelection()?.Key != new WindowsSensorSourceFactory(_options.CreateWindowsSourceOptions())
-            .CreateGpsSelection()?.Key;
+        _serialPortRefreshPending |= !string.Equals(
+            previousOptions.SerialPortName, _options.SerialPortName, StringComparison.OrdinalIgnoreCase);
+        bool sourceChanged = previousOptions.SerialDeviceInstanceId != _options.SerialDeviceInstanceId
+            || new WindowsSensorSourceFactory(previousOptions.CreateWindowsSourceOptions())
+                .CreateGpsSelection()?.Key != new WindowsSensorSourceFactory(_options.CreateWindowsSourceOptions())
+                .CreateGpsSelection()?.Key;
         try
         {
             if (sourceChanged && !ConfirmGpsApply(_options))
@@ -1263,7 +1334,7 @@ public partial class MainForm
             }
             if (sourceChanged && _sensorSourceFactory is { IsReplay: false } factory)
             {
-                await factory.ConfigureAsync(_options.CreateWindowsSourceOptions(), allowReceiverWrites: sourceChanged);
+                await factory.ConfigureAsync(_options, allowReceiverWrites: sourceChanged);
                 if (_lease is not null)
                 {
                     _runningSourceOptions = _options with { VehicleMount = _activeVehicleMount };

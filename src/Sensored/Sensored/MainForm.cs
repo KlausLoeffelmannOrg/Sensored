@@ -371,7 +371,7 @@ namespace Sensored
                 StartBluetoothSensorDiscovery();
                 if (_sensorSourceFactory is { } factory)
                 {
-                    await factory.ConfigureAsync(_options.CreateWindowsSourceOptions());
+                    await factory.ConfigureAsync(_options);
                     await factory.StartPreviewAsync();
                 }
             }
@@ -730,7 +730,7 @@ namespace Sensored
                     _replayStopStage = 0;
                     if (_sensorSourceFactory is { } factory)
                     {
-                        await factory.ConfigureAsync(_options.CreateWindowsSourceOptions(),
+                        await factory.ConfigureAsync(_options,
                             allowReceiverWrites: allowReceiverWrites && _automation is null)
                             .ConfigureAwait(true);
                     }
@@ -1035,7 +1035,7 @@ namespace Sensored
 
             if (resetPresentation && !_shutdownStarted && _sensorSourceFactory is { IsReplay: true } factory)
             {
-                await factory.ConfigureAsync(_options.CreateWindowsSourceOptions()).ConfigureAwait(true);
+                await factory.ConfigureAsync(_options).ConfigureAwait(true);
             }
 
             if (resetPresentation)
@@ -1125,7 +1125,7 @@ namespace Sensored
 
                 if (_sensorSourceFactory is { } factory)
                 {
-                    await factory.ConfigureAsync(_options.CreateWindowsSourceOptions()).ConfigureAwait(true);
+                    await factory.ConfigureAsync(_options).ConfigureAwait(true);
                 }
                 ResetSessionPresentation();
                 ShowError($"Could not replay {Path.GetFileName(path)}", exception);

@@ -1,5 +1,5 @@
-using System.IO.Ports;
 using WarpToolkit.Sensors;
+using WarpToolkit.Windows.System;
 
 namespace Sensored;
 
@@ -14,7 +14,7 @@ namespace Sensored;
 ///   only while the serial receiver has not delivered a fix within <see cref="PrimaryFreshness"/>.
 ///  </para>
 ///  <para>
-///   When the configured COM port is absent, available ports are probed read-only. Receiver commands
+///   A remembered device is retried by its Windows device instance. Receiver commands
 ///   are only ever sent on the first attempt to the explicitly configured port.
 ///  </para>
 /// </remarks>
@@ -50,38 +50,52 @@ internal sealed class ResilientGpsSource : IGpsSource, IAsyncDisposable, IGpsRel
 
     /// <summary>Creates the production pairing of a serial receiver and the Windows location provider.</summary>
     internal static ResilientGpsSource CreateSerialWithTabletFallback(SerialNmeaGpsSourceOptions serial,
-        Func<IGpsSource>? tabletGps)
+        Func<IGpsSource>? tabletGps, string? serialDeviceInstanceId = null)
     {
         ArgumentNullException.ThrowIfNull(serial);
-        return new(firstAttempt => new SerialNmeaGpsSource(ResolveSerialOptions(serial, firstAttempt,
-            SerialPort.GetPortNames())), tabletGps);
+        return new(firstAttempt => new SerialNmeaGpsSource(ResolveSelectedDevice(
+            serial, firstAttempt, serialDeviceInstanceId, SerialPortInventory.GetPresentPorts())), tabletGps);
     }
 
-    /// <summary>Probes all ports, without receiver writes, when the configured port is not present.</summary>
+    /// <summary>
+    ///  Reconnects a tracked device only by exact instance match. Renumbering and retry are passive.
+    /// </summary>
+    internal static SerialNmeaGpsSourceOptions ResolveSelectedDevice(
+        SerialNmeaGpsSourceOptions configured,
+        bool firstAttempt,
+        string? instanceId,
+        IReadOnlyList<SerialPortInfo> ports)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return ResolveSerialOptions(configured, firstAttempt, ports.Select(port => port.PortName).ToArray());
+        }
+
+        SerialPortInfo port = SerialPortInventory.FindDevice(ports, instanceId)
+            ?? throw new IOException("The selected serial device is missing or its COM mapping is ambiguous.");
+        if (firstAttempt && string.Equals(port.PortName, configured.PortName, StringComparison.OrdinalIgnoreCase))
+        {
+            return configured;
+        }
+
+        return configured.WithoutReceiverCommands(portName: port.PortName);
+    }
+
+    /// <summary>Preserves manual port selection and keeps auto-detection passive.</summary>
     internal static SerialNmeaGpsSourceOptions ResolveSerialOptions(SerialNmeaGpsSourceOptions configured,
         bool firstAttempt, IReadOnlyCollection<string> presentPorts)
     {
-        bool present = string.IsNullOrWhiteSpace(configured.PortName)
-            || presentPorts.Contains(configured.PortName, StringComparer.OrdinalIgnoreCase);
-        if (present)
+        if (string.IsNullOrWhiteSpace(configured.PortName))
         {
-            return firstAttempt ? configured : configured.WithoutReceiverCommands();
+            return configured.WithoutReceiverCommands();
         }
 
-        SerialNmeaGpsSourceOptions safe = configured.WithoutReceiverCommands();
-        return new()
+        if (!presentPorts.Contains(configured.PortName, StringComparer.OrdinalIgnoreCase))
         {
-            PortName = null,
-            BaudRates = safe.BaudRates,
-            ProbeWindow = safe.ProbeWindow,
-            OverallProbeTimeout = safe.OverallProbeTimeout,
-            PortDisposeTimeout = safe.PortDisposeTimeout,
-            ReceiverWriteTimeout = safe.ReceiverWriteTimeout,
-            ReceiverStopTimeout = safe.ReceiverStopTimeout,
-            ReadBufferSize = safe.ReadBufferSize,
-            GnssProfile = SerialGnssProfile.Passive,
-            AllowReceiverCommandsThisSession = false
-        };
+            throw new IOException($"The selected serial port {configured.PortName} is not present.");
+        }
+
+        return firstAttempt ? configured : configured.WithoutReceiverCommands();
     }
 
     public event EventHandler<GpsSample>? FixReady;
@@ -249,8 +263,9 @@ internal sealed class ResilientGpsSource : IGpsSource, IAsyncDisposable, IGpsRel
             try
             {
                 SetDiagnostic("Serial receiver: opening or probing ports.");
-                primary = _createPrimary(firstAttempt);
+                bool allowFirstAttempt = firstAttempt;
                 firstAttempt = false;
+                primary = _createPrimary(allowFirstAttempt);
                 primary.FixReady += OnFix;
                 primary.HealthChanged += OnHealth;
                 Volatile.Write(ref _primary, primary);

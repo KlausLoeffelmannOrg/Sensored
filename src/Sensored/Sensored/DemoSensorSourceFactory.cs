@@ -47,7 +47,16 @@ public sealed class DemoSensorSourceFactory : ISensorSourceFactory, IAsyncDispos
         }
     }
 
-    internal Task ConfigureAsync(WindowsSensorSourceOptions options, bool allowReceiverWrites = false)
+    internal Task ConfigureAsync(DemoOptions options, bool allowReceiverWrites = false)
+        => ConfigureAsync(
+            options: options.CreateWindowsSourceOptions(),
+            allowReceiverWrites: allowReceiverWrites,
+            serialDeviceInstanceId: options.SerialDeviceInstanceId);
+
+    internal Task ConfigureAsync(
+        WindowsSensorSourceOptions options,
+        bool allowReceiverWrites = false,
+        string? serialDeviceInstanceId = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         options.Validate();
@@ -63,7 +72,7 @@ public sealed class DemoSensorSourceFactory : ISensorSourceFactory, IAsyncDispos
             long version = ++_configurationVersion;
             WindowsSensorSourceFactory live = new(options, _gpsOwner.CreateSourceView());
             return CompleteLiveConfigurationAsync(version, live,
-                _gpsOwner.ConfigureAsync(CreateResilientGpsSelection(live)));
+                _gpsOwner.ConfigureAsync(CreateResilientGpsSelection(live, serialDeviceInstanceId)));
         }
     }
 
@@ -75,7 +84,9 @@ public sealed class DemoSensorSourceFactory : ISensorSourceFactory, IAsyncDispos
         ? resilient.Diagnostic : $"GPS owner {_gpsOwner.State}";
 
     // A serial selection becomes self-recovering and falls back to tablet location instead of retry churn.
-    private static GpsAcquisitionSelection? CreateResilientGpsSelection(WindowsSensorSourceFactory live)
+    private static GpsAcquisitionSelection? CreateResilientGpsSelection(
+        WindowsSensorSourceFactory live,
+        string? serialDeviceInstanceId)
     {
         GpsAcquisitionSelection? selection = live.CreateGpsSelection();
         if (selection is null || live.Options.Sources != WindowsSensorSourceKind.ImuAndSerialNmeaGps)
@@ -85,8 +96,10 @@ public sealed class DemoSensorSourceFactory : ISensorSourceFactory, IAsyncDispos
 
         WindowsSensorSourceOptions tablet = live.Options with { Sources = WindowsSensorSourceKind.ImuAndGps };
         Func<IGpsSource> tabletGps = new WindowsSensorSourceFactory(tablet).CreateGpsSelection()!.CreateSource;
-        return new($"resilient:{selection.Key}", () => ResilientGpsSource.CreateSerialWithTabletFallback(
-            live.Options.SerialGpsOptions, tabletGps), RetryMissing: false);
+        return new($"resilient:{selection.Key}|{serialDeviceInstanceId}",
+            () => ResilientGpsSource.CreateSerialWithTabletFallback(
+                live.Options.SerialGpsOptions, tabletGps, serialDeviceInstanceId),
+            RetryMissing: false);
     }
 
     private async Task CompleteLiveConfigurationAsync(long version, WindowsSensorSourceFactory live, Task configuring)

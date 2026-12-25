@@ -404,6 +404,13 @@ internal sealed partial class OptionsDialog : Form
         Text = "Confirm temporary GPS receiver changes\nwhen selecting a source, profile or rate",
         AutoSize = true
     };
+
+    /// <summary>
+    ///  Tells the user where the receiver-command confirmations can be turned off.
+    /// </summary>
+    internal const string ReceiverConfirmationOptionsHint
+        = "You can turn off this confirmation under Options > Interaction.";
+
     private readonly CheckBox _confirmSensorStart = new()
     {
         Text = "Confirm that the vehicle is parked\nbefore starting receiver commands",
@@ -625,7 +632,8 @@ internal sealed partial class OptionsDialog : Form
                 {
                     GnssProfile = profile,
                     AllowReceiverCommandsThisSession = false
-                }))
+                },
+                ReceiverConfirmationOptionsHint))
         {
             return;
         }
@@ -635,6 +643,9 @@ internal sealed partial class OptionsDialog : Form
             SourceKind = sourceKind,
             Speedometer = _speedometerOptions.Settings,
             SerialPortName = portName,
+            SerialDeviceInstanceId = string.Equals(portName, _options.SerialPortName, StringComparison.OrdinalIgnoreCase)
+                ? _options.SerialDeviceInstanceId
+                : null,
             SerialGnssProfile = profile,
             TargetGpsFixIntervalMilliseconds = targetInterval,
             WindowsGpsReportIntervalMilliseconds = _gpsTargetRateComboBox.SelectedItem is GpsRateChoice { Interval: > 0 } windowsRate
