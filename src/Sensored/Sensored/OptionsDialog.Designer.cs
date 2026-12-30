@@ -74,6 +74,7 @@ partial class OptionsDialog
         _obdSearchUpDown = new NumericUpDown();
         _bluetoothSearchLabel = new Label();
         _bluetoothSearchUpDown = new NumericUpDown();
+        _blueDriverMultiPidCheckBox = new CheckBox();
         _sensorsPage = new TabPage();
         _sensorsLayout = new TableLayoutPanel();
         _sensorSourceLabel = new Label();
@@ -570,14 +571,16 @@ partial class OptionsDialog
         _bluetoothLayout.Controls.Add(_obdSearchUpDown, 1, 6);
         _bluetoothLayout.Controls.Add(_bluetoothSearchLabel, 0, 7);
         _bluetoothLayout.Controls.Add(_bluetoothSearchUpDown, 1, 7);
+        _bluetoothLayout.Controls.Add(_blueDriverMultiPidCheckBox, 0, 8);
         _bluetoothLayout.Dock = DockStyle.Top;
         _bluetoothLayout.Location = new Point(0, 0);
         _bluetoothLayout.Name = "_bluetoothLayout";
         _bluetoothLayout.Padding = new Padding(12);
-        _bluetoothLayout.RowCount = 8;
+        _bluetoothLayout.RowCount = 9;
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
@@ -793,6 +796,18 @@ partial class OptionsDialog
         _bluetoothSearchUpDown.Size = new Size(1039, 43);
         _bluetoothSearchUpDown.TabIndex = 3;
         _bluetoothSearchUpDown.Value = new decimal(new int[] { 3, 0, 0, 0 });
+        // 
+        // _blueDriverMultiPidCheckBox
+        // 
+        _blueDriverMultiPidCheckBox.AccessibleDescription = "Experimental. Requests several BlueDriver values at once and keeps doing so only while every reply clearly identifies each value. Applies at the next OBD connection.";
+        _blueDriverMultiPidCheckBox.AutoSize = true;
+        _bluetoothLayout.SetColumnSpan(_blueDriverMultiPidCheckBox, 2);
+        _blueDriverMultiPidCheckBox.Location = new Point(19, 981);
+        _blueDriverMultiPidCheckBox.Margin = new Padding(7);
+        _blueDriverMultiPidCheckBox.Name = "_blueDriverMultiPidCheckBox";
+        _blueDriverMultiPidCheckBox.Size = new Size(700, 41);
+        _blueDriverMultiPidCheckBox.TabIndex = 12;
+        _blueDriverMultiPidCheckBox.Text = "Experimental: batch BlueDriver requests (multi-PID)";
         // 
         // _sensorsPage
         // 
@@ -1894,6 +1909,7 @@ partial class OptionsDialog
     private NumericUpDown _obdSearchUpDown;
     private Label _obdAdapterLabel;
     private ComboBox _obdAdapterComboBox;
+    private CheckBox _blueDriverMultiPidCheckBox;
     private Label _accelerationDampingLabel;
     private ComboBox _accelerationDampingComboBox;
     private Label _accelerationDampingHintLabel;

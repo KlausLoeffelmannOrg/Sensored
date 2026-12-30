@@ -380,6 +380,24 @@ Ford DID candidates come from OBDb's Ford E-Series captures (same gas PCM family
 6R140 report of `225A12` gear and an F53 7.3L report of `220415` oil pressure.
 They are unverified on this F53 until a `--query` run answers them.
 
+On 2026-12-29 BlueDriver-E1D8 answered multi-PID requests on the F53 (idling,
+protocol 6). Single-frame replies omit the first PID echo (`010C0D` → `0B 5C 0D 00`);
+multi-frame replies keep the PIDs in the first line and print consecutive frames raw
+(`010D0C05` → `0D 00 0C 0B 56` / `21 05 80 00 00 00 00 00`) but take ≈370 ms instead
+of ≈80 ms. Sensored therefore batches only single-frame groups such as `010D0C`.
+Over 25 s, speed stayed at 11.6 Hz (single-PID: 12.3 Hz) while RPM rose from 0.5 Hz
+to 5.8 Hz, with no failed replies. Reproduce with:
+
+```powershell
+dotnet build src\FusionGauges\ObdAdapterProbe --tl:on -p:UsePackageDependency=false
+# Run the built exe directly: dotnet run forwards unknown switches to the probe.
+ObdAdapterProbe bluedriver BlueDriver-E1D8 --live --query '010C0D,010D0C05,010D0C4C0549'
+ObdAdapterProbe bluedriver BlueDriver-E1D8 --session 30 --multipid
+```
+
+Enable it in Sensored under **Options > Bluetooth > Experimental: batch BlueDriver
+requests (multi-PID)**.
+
 In Sensored, choose **Options > Bluetooth > OBD2 adapter type > BlueDriver**
 and select the discovered dongle explicitly under **OBD2 device**. Automatic
 selection is paired-only. BlueDriver does not currently supply a VIN to Sensored;

@@ -54,6 +54,7 @@ internal static class DemoSettings
     internal const string ForceObdGaugesOnKey = "Display.ForceObdGaugesOn";
     internal const string MaximumRpmKey = "Display.MaximumRpm";
     internal const string ObdSearchMinutesKey = "Source.ObdSearchMinutes";
+    internal const string BlueDriverMultiPidKey = "Source.BlueDriverMultiPid";
     internal const string ExceptionPopupSecondsKey = "Display.ExceptionPopupSeconds";
     internal const string GpsTargetIntervalKey = "Source.TargetGpsFixIntervalMilliseconds";
     internal const string WindowsGpsIntervalKey = "Source.WindowsGpsReportIntervalMilliseconds";
@@ -195,6 +196,7 @@ internal static class DemoSettings
             HideUnnamedBluetoothDevices = settings.Get(HideUnnamedBluetoothDevicesKey, options.HideUnnamedBluetoothDevices),
             ForceObdGaugesOn = settings.Get(ForceObdGaugesOnKey, options.ForceObdGaugesOn),
             ObdSearchMinutes = Math.Clamp(settings.Get(ObdSearchMinutesKey, options.ObdSearchMinutes), 1, 15),
+            BlueDriverMultiPid = settings.Get(BlueDriverMultiPidKey, options.BlueDriverMultiPid),
             ExceptionPopupSeconds = Math.Clamp(settings.Get(ExceptionPopupSecondsKey, options.ExceptionPopupSeconds), 1, 300),
             ConfirmGpsReceiverChanges = settings.Get(ConfirmGpsReceiverChangesKey, options.ConfirmGpsReceiverChanges),
             ConfirmSensorStart = settings.Get(ConfirmSensorStartKey, options.ConfirmSensorStart),
@@ -273,6 +275,7 @@ internal static class DemoSettings
         settings.Set(HideUnnamedBluetoothDevicesKey, options.HideUnnamedBluetoothDevices);
         settings.Set(ForceObdGaugesOnKey, options.ForceObdGaugesOn);
         settings.Set(ObdSearchMinutesKey, options.ObdSearchMinutes);
+        settings.Set(BlueDriverMultiPidKey, options.BlueDriverMultiPid);
         settings.Set(ExceptionPopupSecondsKey, options.ExceptionPopupSeconds);
         settings.Set(ConfirmGpsReceiverChangesKey, options.ConfirmGpsReceiverChanges);
         settings.Set(ConfirmSensorStartKey, options.ConfirmSensorStart);

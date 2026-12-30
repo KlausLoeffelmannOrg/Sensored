@@ -13,7 +13,7 @@ internal static class Program
         ObdAdapterProbe inspect <exact-name-or-address>
         ObdAdapterProbe probe <exact-name-or-address> <service-uuid> <write-uuid> <notify-uuid>
         ObdAdapterProbe bluedriver <exact-name-or-address> [--live] [--pair] [--query <requests>]
-        ObdAdapterProbe bluedriver <exact-name-or-address> --session <seconds>
+        ObdAdapterProbe bluedriver <exact-name-or-address> --session <seconds> [--multipid]
         ObdAdapterProbe elm327 <exact-name-or-address> --live [--speed-only] [--classic] [--seconds <10-120>]
         ObdAdapterProbe elm327 --discover --live [--speed-only] [--seconds <10-120>]
         ObdAdapterProbe info <exact-name-or-address> [--query <requests>]
@@ -50,7 +50,8 @@ internal static class Program
         mode 01xx / 09xx PIDs and mode 22xxxx ReadDataByIdentifier (e.g. 0902,221E1C).
         Any other service is rejected; nothing is written, cleared or actuated.
         bluedriver --session runs the production ObdLinkConnection (as Sensored does) for 5-240 s
-        and logs timestamped raw traffic, connection transitions and faults.
+        and logs timestamped raw traffic, connection transitions and faults; --multipid opts into
+        experimental BlueDriver multi-PID batching.
         elm327 --live assesses the OBDII adapter using the production ELM327 library connection,
         standard adapter setup and read-only mode 01 polling; --speed-only measures speed cadence.
         --classic uses the classic Serial Port Profile (RFCOMM) entry of a dual-mode clone instead of
@@ -130,7 +131,7 @@ internal static class Program
                         BluetoothDeviceInfo sessionInfo = new(sessionDevice.DeviceId, sessionDevice.Name, args[1],
                             BluetoothDeviceKind.LowEnergy, sessionDevice.DeviceInformation.Pairing.IsPaired, null, []);
 
-                        return await RunBlueDriverSessionAsync(sessionInfo, sessionSeconds, stop.Token);
+                        return await RunBlueDriverSessionAsync(sessionInfo, sessionSeconds, args.Contains("--multipid"), stop.Token);
                     }
 
                     return await RunBlueDriverAsync(
@@ -204,7 +205,7 @@ internal static class Program
 
                 if (ReadSessionSeconds(args) is int sessionSeconds)
                 {
-                    return await RunBlueDriverSessionAsync(device, sessionSeconds, stop.Token);
+                    return await RunBlueDriverSessionAsync(device, sessionSeconds, args.Contains("--multipid"), stop.Token);
                 }
 
                 return await RunBlueDriverAsync(
@@ -299,14 +300,16 @@ internal static class Program
     private static async Task<int> RunBlueDriverSessionAsync(
         BluetoothDeviceInfo device,
         int seconds,
+        bool multiPid,
         CancellationToken token)
     {
         Console.Error.WriteLine(
-            $"BlueDriver production session: ObdLinkConnection for {seconds} s, read-only Mode 01 polling.");
+            $"BlueDriver production session: ObdLinkConnection for {seconds} s, read-only Mode 01 polling{(multiPid ? ", experimental multi-PID" : "")}.");
         BlueDriverSessionAssessment result = await BlueDriverSessionProbe.RunAsync(
             device: device,
             duration: TimeSpan.FromSeconds(seconds),
             log: Console.Error,
+            allowMultiPid: multiPid,
             cancellationToken: token);
         Console.WriteLine(JsonSerializer.Serialize(result, s_jsonOptions));
 
@@ -584,7 +587,7 @@ internal static class Program
                     return false;
                 }
             }
-            else if (args[i] is not ("--live" or "--pair"))
+            else if (args[i] is not ("--live" or "--pair" or "--multipid"))
             {
                 return false;
             }

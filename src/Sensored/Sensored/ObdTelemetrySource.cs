@@ -56,7 +56,8 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
         IBluetoothDeviceInspector? inspector = null, IBluetoothTransportFactory? transports = null,
         TimeSpan? searchDuration = null, ObdAdapterKind adapter = ObdAdapterKind.ObdLinkCx,
         Action<ObdDiagnosticEntry>? rawTraffic = null, BluetoothDeviceInfo? selectedDevice = null,
-        Func<VehicleIdentification, CancellationToken, Task<VehicleIdentification>>? vinDecoder = null)
+        Func<VehicleIdentification, CancellationToken, Task<VehicleIdentification>>? vinDecoder = null,
+        bool allowBlueDriverMultiPid = false)
     {
         _vinDecoder = vinDecoder ?? VinDecoder.DecodeAsync;
         _rawTraffic = rawTraffic;
@@ -79,7 +80,10 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
             transports = new DiagnosticTransportFactory(transports, rawTraffic);
         }
 
-        _connection = new(searchDuration: searchDuration, scanner: scanner, inspector: inspector, transports: transports);
+        _connection = new(searchDuration: searchDuration, scanner: scanner, inspector: inspector, transports: transports)
+        {
+            AllowBlueDriverMultiPid = allowBlueDriverMultiPid
+        };
         _connection.RawTrafficReceived += rawTraffic;
         _connection.Changed += OnConnectionChanged;
         _connection.TelemetryReceived += readings =>

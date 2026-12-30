@@ -107,7 +107,8 @@ public partial class MainForm
             }
 
             _obdSource = new ObdTelemetrySource(searchDuration: TimeSpan.FromMinutes(_options.ObdSearchMinutes),
-                adapter: _options.ObdAdapter, rawTraffic: RawObd.Publish, selectedDevice: _options.ObdDevice);
+                adapter: _options.ObdAdapter, rawTraffic: RawObd.Publish, selectedDevice: _options.ObdDevice,
+                allowBlueDriverMultiPid: _options.BlueDriverMultiPid);
             _obdSource.ReadingChanged += OnObdTelemetryReceived;
         }
     }
@@ -115,7 +116,8 @@ public partial class MainForm
     private async Task ApplyObdDeviceOptionsAsync(DemoOptions previous)
     {
         if (previous.ObdDevice == _options.ObdDevice && previous.ObdAdapter == _options.ObdAdapter
-            && previous.ObdSearchMinutes == _options.ObdSearchMinutes)
+            && previous.ObdSearchMinutes == _options.ObdSearchMinutes
+            && previous.BlueDriverMultiPid == _options.BlueDriverMultiPid)
         {
             return;
         }

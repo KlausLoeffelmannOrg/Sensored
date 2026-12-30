@@ -77,6 +77,11 @@ internal sealed record DemoOptions
     /// <summary>Gets the initial OBD2 search window; an established adapter reconnects until disabled.</summary>
     internal int ObdSearchMinutes { get; init; } = 10;
 
+    /// <summary>
+    ///  Gets whether BlueDriver sessions may verify and use experimental multi-PID requests.
+    /// </summary>
+    internal bool BlueDriverMultiPid { get; init; }
+
     /// <summary>Gets how long the last-exception popup remains open.</summary>
     internal int ExceptionPopupSeconds { get; init; } = 15;
 

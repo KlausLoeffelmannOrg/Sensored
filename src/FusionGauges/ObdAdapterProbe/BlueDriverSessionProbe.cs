@@ -22,6 +22,7 @@ internal static class BlueDriverSessionProbe
         BluetoothDeviceInfo device,
         TimeSpan duration,
         TextWriter log,
+        bool allowMultiPid,
         CancellationToken cancellationToken)
     {
         long started = Stopwatch.GetTimestamp();
@@ -42,7 +43,10 @@ internal static class BlueDriverSessionProbe
 
         try
         {
-            await using ObdLinkConnection connection = new(searchDuration: TimeSpan.FromMinutes(2));
+            await using ObdLinkConnection connection = new(searchDuration: TimeSpan.FromMinutes(2))
+            {
+                AllowBlueDriverMultiPid = allowMultiPid
+            };
             connection.RawTrafficReceived += entry =>
                 log.WriteLine($"{Stamp()} {entry.Direction}: {entry.Message}");
             connection.SpeedReceived += metric =>

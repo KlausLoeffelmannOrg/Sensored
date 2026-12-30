@@ -196,6 +196,7 @@ internal sealed partial class OptionsDialog : Form
         _obdSearchUpDown.Value = _options.ObdSearchMinutes;
         _obdAdapterComboBox.DataSource = Enum.GetValues<ObdAdapterKind>();
         _obdAdapterComboBox.SelectedItem = _options.ObdAdapter;
+        _blueDriverMultiPidCheckBox.Checked = _options.BlueDriverMultiPid;
         LoadBluetoothOptions();
         _accelerationDampingComboBox.DataSource = Enum.GetValues<SpeedometerAccelerationDamping>();
         _accelerationDampingComboBox.SelectedItem = _options.AccelerationDamping;
@@ -652,6 +653,7 @@ internal sealed partial class OptionsDialog : Form
                 ? (uint)windowsRate.Interval : 1000u,
             ObdSearchMinutes = (int)_obdSearchUpDown.Value,
             ObdAdapter = (ObdAdapterKind)_obdAdapterComboBox.SelectedItem!,
+            BlueDriverMultiPid = _blueDriverMultiPidCheckBox.Checked,
             ObdDevice = _selectedObdDevice,
             BluetoothSensorDevice = _selectedSensorDevice,
             HideUnnamedBluetoothDevices = _hideUnnamedBluetoothDevicesCheckBox.Checked,
