@@ -11,6 +11,5 @@
     <AssemblyVersion>$(SensoredPackageVersion)</AssemblyVersion>
     <FileVersion>$(SensoredPackageVersion)</FileVersion>
     <Product>Sensored</Product>
-    <ApplicationIcon>$(MSBuildThisFileDirectory)Assets\Sensored.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>

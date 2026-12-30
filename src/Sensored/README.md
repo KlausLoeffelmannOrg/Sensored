@@ -1427,6 +1427,10 @@ location access may be unavailable depending on the host and privacy settings.
 
 Motion sensors from `Windows.Devices.Sensors` require no package capability.
 
+Run `.\build.cmd -msix -source -platform all` from the repository root to create
+an unsigned x64/ARM64 development bundle. See [MSIX packaging](Packaging/README.md)
+for local signing and Microsoft Store submission.
+
 ## Diagnostics
 
 Unhandled startup, UI, background, and task exceptions are written below:

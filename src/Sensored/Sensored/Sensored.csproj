@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>..\Packaging\Assets\Sensored.ico</ApplicationIcon>
 
     <!--
       Single-project MSIX packaging. dotnet build still produces the plain WinForms exe (the

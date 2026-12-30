@@ -24,6 +24,7 @@ internal static class Program
             string? automationDirectory = AppAutomation.ParseDirectory(args);
             crashGuard.SetStage("configuring-host");
             WinFormsApplicationBuilder builder = WinFormsApplication.CreateBuilder();
+            using Icon? appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
             builder.Services.AddWinFormsUserSettingsService();
             builder.Services.AddWinFormsExceptionService();
@@ -36,6 +37,11 @@ internal static class Program
                 MainForm form = new(services.GetRequiredService<ISensorService>(),
                     services.GetRequiredService<IUserSettingsService>(),
                     services.GetRequiredService<DemoSensorSourceFactory>());
+                if (appIcon is not null)
+                {
+                    form.Icon = appIcon;
+                }
+
                 if (automationDirectory is not null)
                 {
                     form.ConfigureAutomation(automationDirectory);

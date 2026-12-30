@@ -9,10 +9,9 @@ There is no MSI/EXE bootstrapper, hosted update feed, or CI workflow.
 - Windows, PowerShell 5.1+ (PowerShell 7 recommended), Git, and a .NET 11 SDK.
 - Windows SDK with MakeAppx, MakePRI, and SignTool. `PackageConfig.json` selects
   the SDK version; `-WindowsSdkBin` overrides its host-tool directory.
-- For source mode, WARP beside this repository, or `-WarpRoot D:\path\WARP`.
-  The repository-dedicated clone `..\git-refs\Sensored\WARP` (branch
-  `WarpSourceBranch`) takes precedence over a sibling `WARP` checkout,
-  matching `Directory.Build.props`. On a new machine, create it once with
+- For source mode, use the repository-dedicated clone `..\git-refs\Sensored\WARP`
+  (branch `WarpSourceBranch`) or explicitly pass `-WarpRoot D:\path\WARP` to
+  `Build-Package.ps1`. On a new machine, create the dedicated clone once with
   `Initialize-WarpSource.cmd` from the repository root (cmd.exe or PowerShell). It first
   installs `dotnetup` when missing and makes sure the latest released .NET 10
   and .NET 11 SDKs are present, installing missing ones with `dotnetup`
@@ -32,12 +31,13 @@ All commands below run from the repository root in PowerShell.
 ## Development build
 
 ```powershell
-& .\src\Sensored\Packaging\Build-Package.ps1 -ValidateOnly
-& .\src\Sensored\Packaging\Build-Package.ps1
+.\build.cmd -msixValidate -source -platform all
+.\build.cmd -msix -source -platform all
 ```
 
-Default: source references, both architectures, `Sensored.Development`,
-and no signing. The script prints the bundle's exact location under
+These commands use source references and both architectures, with the
+`KlausLoeffelmannOrg.Sensored` development identity and no signing. The build
+prints the bundle's exact location under
 `artifacts\packages\Development\<version>\<build-id>`.
 An **unsigned bundle is not an installable public release**.
 
@@ -58,9 +58,9 @@ NuGet mode is explicit:
 & .\src\Sensored\Packaging\Build-Package.ps1 -UsePackageDependency true
 ```
 
-It currently cannot restore until `WarpToolkit.Windows.Spelling` is published
-or supplied through a configured NuGet feed. It never silently drops spelling
-or switches dependency modes.
+Package mode requires all referenced WARP packages to be on a configured
+NuGet feed and expose the APIs Sensored uses. Use source mode if the feed
+does not yet have a compatible release.
 
 ## Identity, versions, runtime, and artwork
 
@@ -78,10 +78,15 @@ Do not put keys, passwords, or other credentials in this file.
 - Use `Major.Minor.Build.0`; components are bounded by 65535 and Major is nonzero.
   Supply a higher version for updates, for example `-Version 1.0.1.0`.
   All architecture packages and the bundle share the version.
-- The checked-in WP artwork is development artwork. Replace it with approved
-  original branding, preserving the PNG names and dimensions, plus the
-  multi-resolution `Sensored.ico`. `New-Assets.ps1` reproducibly regenerates
-  the development artwork; it overwrites those asset files when explicitly run.
+- `Sensored.svg` is the source for the telemetry-gauge mark. `new_assets.py`
+  regenerates the multi-resolution `Sensored.ico`, MSIX PNGs, and Visual Studio
+  packaging images. Only artwork regeneration requires Python and `resvg-py`:
+
+  ```powershell
+  python -m pip install resvg-py==0.3.2
+  python .\src\Sensored\Packaging\new_assets.py
+  ```
+
 - Set `BrandingApproved` and `RedistributionReviewed` to true only after actually
   completing those reviews. Production builds also require a clean committed
   app worktree.
@@ -91,15 +96,15 @@ Do not put keys, passwords, or other credentials in this file.
   notices, such as source-built WARP's applicable license. This is a notice
   preservation aid, not automatic legal approval of redistribution.
 
-The package is a full-trust, medium-integrity classic desktop app, not an
-AppContainer. It requests `runFullTrust` for its WinForms editor, native
-Direct2D/spelling, local file operations, and OneDrive folder discovery.
-It does not request elevation or blanket filesystem capabilities.
+The package runs the classic WinForms dashboard at medium integrity using
+`runFullTrust`. It declares location for GPS, Bluetooth for OBD-II, microphone
+for speech input and internet access for online speech services. It does not
+request elevation or blanket filesystem capabilities.
 
 ## Microsoft Store
 
 ```powershell
-& .\src\Sensored\Packaging\Build-Package.ps1 -Channel Store -Version 1.0.0.0
+.\build.cmd -msix -source -platform all -channel Store -version 1.0.0.0
 ```
 
 After preflight succeeds this generates an unsigned `.msixbundle` for submission.
@@ -111,9 +116,8 @@ Before submitting manually through Partner Center:
 
 1. Reserve the app name and fill in the manifest identity from its identity page.
 2. Provide descriptions, final logos, screenshots, support/privacy URLs, age
-   ratings, release notes, and truthful data-handling disclosures. Review local
-   file history, spelling dictionaries, Markdown resource/link behavior, and
-   external OneDrive sync; do not make unsupported privacy claims.
+   ratings, release notes, and truthful data-handling disclosures. Review GPS
+   and OBD-II recordings, microphone/online speech, and map data behavior.
 3. Review rights and notices for WARP, all actual runtime dependencies, and the
    bundled .NET runtime. Preserve notices already shipped by dependencies and
    add any required notices to the published payload. This repository does not
@@ -158,7 +162,7 @@ There is no automatic cross-channel data migration or updater.
 No build command creates certificates, changes trust, installs packages, or
 modifies file defaults. For an explicitly authorized test in an isolated account
 or VM, use a test-only code-signing certificate with subject
-`CN=Sensored Development`, held in `CurrentUser\My`:
+`CN=WARP Development`, held in `CurrentUser\My`:
 
 ```powershell
 & .\src\Sensored\Packaging\Build-Package.ps1 -Channel Development `
@@ -174,13 +178,12 @@ After trust has been deliberately configured in the test environment:
 
 ```powershell
 Add-AppxPackage -Path '<exact-path-to-signed-development-bundle>'
-Get-AppxPackage -Name Sensored.Development | Select-Object Name, PackageFullName
+Get-AppxPackage -Name KlausLoeffelmannOrg.Sensored | Select-Object Name, PackageFullName
 ```
 
-Launch from Start, then use Explorer **Open with** on `.txt` and `.md` files.
-The app must open the selected file, including space/Unicode paths. Each document
-gets a new process/window. Registration never changes existing defaults.
-Invalid arguments or failed loads must display an error and leave a usable app.
+Launch from Start and check the dashboard and icon. Verify consent prompts,
+GPS, OBD-II pairing, speech input, and that recordings can be saved and replayed.
+Sensored does not register file associations.
 
 For uninstall, first inspect the exact development package above; remove only
 its selected `PackageFullName` with `Remove-AppxPackage`. Do not use wildcard
@@ -189,8 +192,7 @@ uninstall commands or delete the user's documents.
 ## Validation and release checklist
 
 ```powershell
-dotnet build .\src\Sensored\Sensored.Dev.slnx -p:UsePackageDependency=false --nologo -v:quiet
-dotnet run --project .\src\Sensored\Sensored.Tests\Sensored.Tests.csproj -p:UsePackageDependency=false
+.\build.cmd -source -test
 & .\src\Sensored\Packaging\Test-Package.ps1
 & .\src\Sensored\Packaging\Test-Package.ps1 -BundlePath '<exact-built-bundle-path>'
 ```
@@ -198,7 +200,7 @@ dotnet run --project .\src\Sensored\Sensored.Tests\Sensored.Tests.csproj -p:UseP
 The build checks host/core runtime PE architecture, self-contained framework
 metadata, resource scales, MakePRI output, and MakeAppx schema/semantic validation.
 It does not use `/nv`. `Test-Package.ps1` covers preflight rejection paths and can
-inspect a real bundle for identities, architectures, associations, assets, runtime
+inspect a real bundle for identities, architectures, capabilities, assets, runtime
 metadata, and accidental inclusion of source, tests, symbols, or secrets.
 
 Each build retains `build-provenance.json`, `SHA256SUMS.txt`, per-architecture
@@ -213,9 +215,9 @@ environment, retaining certification reports:
 - Native x64 **and native ARM64** install/launch. An AMD64 cross-publish or an
   emulated x64 run is not native ARM64 runtime evidence.
 - A clean supported Windows machine without .NET installed.
-- Start menu and file activation, Direct2D editing, Markdown preview/links/images,
-  spelling with an installed language, clipboard, open/save/search, and OneDrive.
-- Settings, location pointer, logs, and metadata sidecars writable without
+- Start menu and taskbar branding, live GPS and motion, maps, Bluetooth OBD-II,
+  speech recognition, and recording/replay.
+- Settings, logs, and recording outputs writable without
   touching the read-only package installation. Verify actual MSIX AppData
   virtualization: existing unpackaged data and explicitly configured external
   paths can affect isolation; separate identities do not guarantee isolation of
@@ -244,4 +246,3 @@ are external release gates, not silently skipped passes.
 - [MakeAppx](https://learn.microsoft.com/en-us/windows/msix/package/create-app-package-with-makeappx-tool)
 - [Signing certificates and explicit test trust](https://learn.microsoft.com/en-us/windows/msix/package/create-certificate-package-signing)
 - [Packaged desktop storage behavior](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)
-- [Desktop file activation verbs](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap3-verb)

@@ -353,7 +353,7 @@ $preflight = [pscustomobject]@{
 }
 if ($ValidateOnly) { return $preflight }
 if (-not $production) {
-    Write-Warning 'DEVELOPMENT PACKAGE: placeholder artwork/runtime may be unsuitable for public distribution. Installation/signing trust is not changed by this script.'
+    Write-Warning 'DEVELOPMENT PACKAGE: not for public distribution. Installation/signing trust is not changed by this script.'
 }
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) { $OutputRoot = Join-Path $repoRoot 'artifacts\packages' }
 $runRoot = Join-Path ([IO.Path]::GetFullPath($OutputRoot)) "$Channel\$Version\$([guid]::NewGuid().ToString('N'))"
