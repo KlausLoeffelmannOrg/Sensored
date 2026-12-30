@@ -398,11 +398,29 @@ ObdAdapterProbe bluedriver BlueDriver-E1D8 --session 30 --multipid
 Enable it in Sensored under **Options > Bluetooth > Experimental: batch BlueDriver
 requests (multi-PID)**.
 
+Also on 2026-12-29 (idling, parked) the F53 answered these read-only Ford Mode 22
+identifiers through BlueDriver, which drops PCI, `62` and the identifier's high byte:
+
+| Request | Reply | Meaning |
+|---|---|---|
+| `0902` | `02 01 31 46 36` / `21 …` / `22 …` | VIN `1F65F5DY5J0A19620` |
+| `221E1C` | `1C 04 9E` | Transmission fluid 73.9 °C (signed16/16) |
+| `220334` | `34 16 5F` | Cylinder head 89.5 °C (signed16/64) |
+| `221E12` | `12 01` | Engaged gear 1, also in P and R at standstill |
+| `221E13` | `13 00 00` in R, `13 0B 56` in P | Probably turbine speed (725 rpm in P) |
+| `225A12`, `220415`, `221E1F`, `221E21`, `221E24`, `22F4A4`, `01A4` | `NO DATA` | Unsupported |
+
+No selector position (P/R/N/D) identifier was found. Lamp failures are body-module
+DTCs that BlueDriver's header-less, AT-free protocol cannot address. Sensored now reads
+the BlueDriver VIN for automatic profile selection and shows transmission fluid
+temperature, cylinder head temperature and gear under **Other OBD Data** for Ford VINs.
+
 In Sensored, choose **Options > Bluetooth > OBD2 adapter type > BlueDriver**
 and select the discovered dongle explicitly under **OBD2 device**. Automatic
-selection is paired-only. BlueDriver does not currently supply a VIN to Sensored;
-use **Options > Fuel > Car profiles and shared fuel folder** to enter Ford/F53
-and the chassis VIN if available. Do not reuse another vehicle's fuel profile.
+selection is paired-only. The BlueDriver session reads the VIN itself (Mode 09
+PID 02), so the last profile used with that VIN is selected automatically; use
+**Options > Fuel > Car profiles and shared fuel folder** only when the VIN is
+unavailable. Do not reuse another vehicle's fuel profile.
 
 [ScanGauge's Ford tables](https://www.scangauge.com/support/x-gauge-commands/ford-lincoln-mercury/)
 document manufacturer-specific candidates such as transmission-fluid temperature,

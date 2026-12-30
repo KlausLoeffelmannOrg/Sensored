@@ -55,6 +55,9 @@ partial class ObdDataTabView
         _hybridBatteryLabel = new AnimatedValueLabel();
         _ambientLabel = new AnimatedValueLabel();
         _lateralLabel = new AnimatedValueLabel();
+        _transmissionTemperatureLabel = new AnimatedValueLabel();
+        _cylinderHeadLabel = new AnimatedValueLabel();
+        _gearLabel = new AnimatedValueLabel();
         _obdDataLayout.SuspendLayout();
         _rightColumnLayout.SuspendLayout();
         _engineGroupBox.SuspendLayout();
@@ -570,16 +573,22 @@ partial class ObdDataTabView
         _vehicleValueLayout.Controls.Add(_hybridBatteryLabel, 0, 2);
         _vehicleValueLayout.Controls.Add(_ambientLabel, 0, 3);
         _vehicleValueLayout.Controls.Add(_lateralLabel, 0, 4);
+        _vehicleValueLayout.Controls.Add(_transmissionTemperatureLabel, 0, 5);
+        _vehicleValueLayout.Controls.Add(_cylinderHeadLabel, 0, 6);
+        _vehicleValueLayout.Controls.Add(_gearLabel, 0, 7);
         _vehicleValueLayout.Dock = DockStyle.Fill;
         _vehicleValueLayout.Margin = new Padding(4, 5, 4, 5);
         _vehicleValueLayout.Name = "_vehicleValueLayout";
-        _vehicleValueLayout.RowCount = 5;
+        _vehicleValueLayout.RowCount = 8;
         _vehicleValueLayout.RowStyles.Add(new RowStyle());
         _vehicleValueLayout.RowStyles.Add(new RowStyle());
         _vehicleValueLayout.RowStyles.Add(new RowStyle());
         _vehicleValueLayout.RowStyles.Add(new RowStyle());
         _vehicleValueLayout.RowStyles.Add(new RowStyle());
-        _vehicleValueLayout.Size = new Size(665, 330);
+        _vehicleValueLayout.RowStyles.Add(new RowStyle());
+        _vehicleValueLayout.RowStyles.Add(new RowStyle());
+        _vehicleValueLayout.RowStyles.Add(new RowStyle());
+        _vehicleValueLayout.Size = new Size(665, 528);
         _vehicleValueLayout.TabIndex = 0;
         // 
         // _obdSpeedLabel
@@ -684,6 +693,65 @@ partial class ObdDataTabView
         _lateralLabel.TabIndex = 4;
         _lateralLabel.ValueEffectRendering = ValueEffectRendering.Bar | ValueEffectRendering.NewValueInertia | ValueEffectRendering.ResetInertia | ValueEffectRendering.IndicateLastValue | ValueEffectRendering.IndicateHighestValue | ValueEffectRendering.HighlightAverage;
         // 
+        // _transmissionTemperatureLabel
+        // 
+        _transmissionTemperatureLabel.AccessibleName = "Transmission fluid";
+        _transmissionTemperatureLabel.AccessibleRole = AccessibleRole.StaticText;
+        _transmissionTemperatureLabel.BackColor = SystemColors.Control;
+        _transmissionTemperatureLabel.Caption = "Transmission fluid";
+        _transmissionTemperatureLabel.DecimalPlaces = 0;
+        _transmissionTemperatureLabel.Dimension = "°C";
+        _transmissionTemperatureLabel.Dock = DockStyle.Fill;
+        _transmissionTemperatureLabel.FixedDecimalPointPosition = 96;
+        _transmissionTemperatureLabel.ForeColor = SystemColors.ControlText;
+        _transmissionTemperatureLabel.LayoutManager = _vehicleValueLayoutManager;
+        _transmissionTemperatureLabel.Margin = new Padding(10);
+        _transmissionTemperatureLabel.MaximumValue = 150D;
+        _transmissionTemperatureLabel.MinimumValue = -40D;
+        _transmissionTemperatureLabel.Name = "_transmissionTemperatureLabel";
+        _transmissionTemperatureLabel.Padding = new Padding(5);
+        _transmissionTemperatureLabel.Size = new Size(645, 46);
+        _transmissionTemperatureLabel.TabIndex = 5;
+        // 
+        // _cylinderHeadLabel
+        // 
+        _cylinderHeadLabel.AccessibleName = "Cylinder head";
+        _cylinderHeadLabel.AccessibleRole = AccessibleRole.StaticText;
+        _cylinderHeadLabel.BackColor = SystemColors.Control;
+        _cylinderHeadLabel.Caption = "Cylinder head";
+        _cylinderHeadLabel.DecimalPlaces = 0;
+        _cylinderHeadLabel.Dimension = "°C";
+        _cylinderHeadLabel.Dock = DockStyle.Fill;
+        _cylinderHeadLabel.FixedDecimalPointPosition = 96;
+        _cylinderHeadLabel.ForeColor = SystemColors.ControlText;
+        _cylinderHeadLabel.LayoutManager = _vehicleValueLayoutManager;
+        _cylinderHeadLabel.Margin = new Padding(10);
+        _cylinderHeadLabel.MaximumValue = 150D;
+        _cylinderHeadLabel.MinimumValue = -40D;
+        _cylinderHeadLabel.Name = "_cylinderHeadLabel";
+        _cylinderHeadLabel.Padding = new Padding(5);
+        _cylinderHeadLabel.Size = new Size(645, 46);
+        _cylinderHeadLabel.TabIndex = 6;
+        // 
+        // _gearLabel
+        // 
+        _gearLabel.AccessibleName = "Gear (transmission)";
+        _gearLabel.AccessibleRole = AccessibleRole.StaticText;
+        _gearLabel.BackColor = SystemColors.Control;
+        _gearLabel.Caption = "Gear (transmission)";
+        _gearLabel.DecimalPlaces = 0;
+        _gearLabel.Dock = DockStyle.Fill;
+        _gearLabel.FixedDecimalPointPosition = 96;
+        _gearLabel.ForeColor = SystemColors.ControlText;
+        _gearLabel.LayoutManager = _vehicleValueLayoutManager;
+        _gearLabel.Margin = new Padding(10);
+        _gearLabel.MaximumValue = 10D;
+        _gearLabel.MinimumValue = 0D;
+        _gearLabel.Name = "_gearLabel";
+        _gearLabel.Padding = new Padding(5);
+        _gearLabel.Size = new Size(645, 46);
+        _gearLabel.TabIndex = 7;
+        // 
         // _obdStatusLabel
         // 
         _obdStatusLabel.AutoEllipsis = true;
@@ -760,4 +828,7 @@ partial class ObdDataTabView
     private AnimatedValueLabel _hybridBatteryLabel;
     private AnimatedValueLabel _ambientLabel;
     private AnimatedValueLabel _lateralLabel;
+    private AnimatedValueLabel _transmissionTemperatureLabel;
+    private AnimatedValueLabel _cylinderHeadLabel;
+    private AnimatedValueLabel _gearLabel;
 }

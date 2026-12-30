@@ -47,6 +47,8 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
     private readonly Func<VehicleIdentification, CancellationToken, Task<VehicleIdentification>> _vinDecoder;
     private readonly Action<ObdDiagnosticEntry>? _rawTraffic;
     private readonly CancellationTokenSource _disposed = new();
+    private readonly bool _sessionReadsVin;
+    private string? _sessionVinKey;
     private VehicleIdentification? _vehicle;
     private int _vehicleRequest;
     private long? _disconnectedAt;
@@ -64,8 +66,8 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
         transports ??= new BluetoothTransportFactory();
         if (adapter == ObdAdapterKind.BlueDriver)
         {
-            // BlueDriver does not support this VIN probe. Let its receive stream bypass the ELM wrapper.
-            _vehicle = new(null, "VIN query unavailable for this adapter session; choose the car manually.");
+            // BlueDriver rejects the AT-based transport probe; its session reads the VIN itself.
+            _sessionReadsVin = true;
         }
         else
         {
@@ -88,6 +90,7 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
         _connection.Changed += OnConnectionChanged;
         _connection.TelemetryReceived += readings =>
         {
+            ObserveSessionVin(readings);
             ObdTelemetrySnapshot snapshot = Latest with { Readings = readings, Vehicle = Volatile.Read(ref _vehicle) };
             ReadingChanged?.Invoke(snapshot);
         };
@@ -100,6 +103,7 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
 
     private void OnConnectionChanged(ObdLinkConnectionSnapshot snapshot)
     {
+        ObserveSessionVin(snapshot.Readings);
         ObdTelemetrySnapshot previous = Latest;
         long generation = previous.ConnectionGeneration;
         TimeSpan? outage = previous.ReconnectOutage;
@@ -141,6 +145,33 @@ internal sealed class ObdTelemetrySource : IAsyncDisposable
     internal static string DescribeConnection(ObdTelemetrySnapshot snapshot)
         => FormattableString.Invariant(
             $"{snapshot.Status}; device={snapshot.DeviceName}; connected={snapshot.Connected}; searching={snapshot.Searching}; generation={snapshot.ConnectionGeneration}; outageMs={snapshot.ReconnectOutage?.TotalMilliseconds:F0}");
+
+    /// <summary>
+    ///  Publishes the VIN that a BlueDriver session read itself, once per distinct result.
+    /// </summary>
+    /// <remarks>
+    ///  A reconnected session starts without a result; the previous identity stays valid until it
+    ///  reports a different one.
+    /// </remarks>
+    private void ObserveSessionVin(ObdReadings readings)
+    {
+        if (!_sessionReadsVin || readings.VinStatus is null)
+        {
+            return;
+        }
+
+        string key = $"{readings.Vin}|{readings.VinStatus}";
+
+        if (string.Equals(Interlocked.Exchange(ref _sessionVinKey, key), key, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string? vin = VehicleProfile.NormalizeVin(readings.Vin);
+        PublishVehicle(vin is not null
+            ? new(vin, "VIN received over Bluetooth. Manufacturer and model require confirmation.")
+            : new(null, $"{readings.VinStatus} Choose the car manually."));
+    }
 
     /// <summary>
     ///  Keeps the identity pending while the VIN is decoded, so a profile is chosen only once.

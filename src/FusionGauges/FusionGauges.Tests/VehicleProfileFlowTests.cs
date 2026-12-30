@@ -320,5 +320,19 @@ public sealed class VehicleProfileFlowTests
         => target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(target, value);
 
     private static object? Invoke(object target, string name, params object?[] arguments)
-        => target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, arguments);
+    {
+        MethodInfo method = target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+        object?[] padded =
+        [
+            .. arguments,
+            .. Enumerable.Repeat(Type.Missing, method.GetParameters().Length - arguments.Length)
+        ];
+
+        return method.Invoke(
+            obj: target,
+            invokeAttr: BindingFlags.OptionalParamBinding,
+            binder: null,
+            parameters: padded,
+            culture: null);
+    }
 }

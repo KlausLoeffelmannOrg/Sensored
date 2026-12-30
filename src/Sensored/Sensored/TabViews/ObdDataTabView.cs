@@ -5,7 +5,8 @@ using WarpToolkit.Windows.Bluetooth;
 namespace Sensored.TabViews;
 
 /// <summary>
-///  Shows the remaining standard OBD2 values, and the GPS-derived lateral acceleration, as
+///  Shows the remaining standard OBD2 values, verified manufacturer-specific values (Ford transmission
+///  and cylinder head temperature, engaged gear) and the GPS-derived lateral acceleration, as
 ///  decimal-aligned animated values like the telemetry tab.
 /// </summary>
 internal sealed partial class ObdDataTabView : UserControl
@@ -66,6 +67,9 @@ internal sealed partial class ObdDataTabView : UserControl
         _hybridBatteryLabel.Value = Read(readings.Battery);
         _ambientLabel.Value = Read(readings.AmbientTemperature);
         _lateralLabel.Value = lateralAccelerationG;
+        _transmissionTemperatureLabel.Value = Read(readings.TransmissionFluidTemperature);
+        _cylinderHeadLabel.Value = Read(readings.CylinderHeadTemperature);
+        _gearLabel.Value = Read(readings.TransmissionGear);
 
         string status = snapshot.Vehicle?.Vin is { } vin
             ? $"{snapshot.Status} · VIN {vin}"
@@ -145,5 +149,8 @@ internal sealed partial class ObdDataTabView : UserControl
         yield return _hybridBatteryLabel;
         yield return _ambientLabel;
         yield return _lateralLabel;
+        yield return _transmissionTemperatureLabel;
+        yield return _cylinderHeadLabel;
+        yield return _gearLabel;
     }
 }

@@ -30,6 +30,24 @@ public sealed class SensoredObdSourceTests
     }
 
     [Fact]
+    public async Task BlueDriverSessionVinIsPublishedForProfileSelection()
+    {
+        Devices devices = new() { DeviceName = "BlueDriver-Test", BlueDriver = true, ReturnVin = true };
+        await using ObdTelemetrySource source = new(
+            scanner: devices,
+            inspector: devices,
+            transports: devices,
+            adapter: ObdAdapterKind.BlueDriver,
+            vinDecoder: (identity, _) => Task.FromResult(identity with { Manufacturer = "Honda", Model = "Accord" }));
+
+        await WaitUntilAsync(() => source.Latest.Vehicle?.Vin is not null);
+
+        Assert.Equal("1HGCM82633A004352", source.Latest.Vehicle!.Vin);
+        Assert.Equal("Honda", source.Latest.Vehicle.Manufacturer);
+        Assert.DoesNotContain(Assert.Single(devices.Transports).Commands, command => command.StartsWith("AT", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task UnsupportedVinStillPublishesAnExplicitManualFallbackAndLiveTelemetry()
     {
         Devices devices = new();
@@ -97,8 +115,9 @@ public sealed class SensoredObdSourceTests
             adapter: ObdAdapterKind.BlueDriver,
             rawTraffic: traffic.Enqueue);
 
-        await WaitUntilAsync(() => source.Latest.Hertz > 0);
+        await WaitUntilAsync(() => source.Latest.Hertz > 0 && source.Latest.Vehicle is not null);
         Assert.Null(source.Latest.Vehicle!.Vin);
+        Assert.Contains("choose", source.Latest.Vehicle.Status, StringComparison.OrdinalIgnoreCase);
         Transport first = Assert.Single(devices.Transports);
         first.StopReplies = true;
 
@@ -112,7 +131,6 @@ public sealed class SensoredObdSourceTests
             "OBD command '010D' timed out", StringComparison.Ordinal));
         Assert.Contains(traffic, entry => entry.Direction == "STATE"
             && entry.Message.Contains("connected=False; searching=True; generation=1", StringComparison.Ordinal));
-        Assert.DoesNotContain(traffic, entry => entry.Message == "0902");
         Assert.InRange(source.Latest.ReconnectOutage!.Value, TimeSpan.Zero, TimeSpan.FromSeconds(4));
         Assert.Equal(1, first.DisposeCount);
         Assert.Equal(1, devices.WatchCount);
@@ -397,6 +415,7 @@ public sealed class SensoredObdSourceTests
             {
                 "ATI" => "ELM327 v2.2",
                 "STDI" => "OBDLink CX test",
+                "0902" when ReturnVin && BlueDriver => "02 01 31 48 47\r21 43 4D 38 32 36 33 33\r22 41 30 30 34 33 35 32",
                 "0902" when ReturnVin => "7E8 10 14 49 02 01 31 48 47\r7E8 21 43 4D 38 32 36 33 33\r7E8 22 41 30 30 34 33 35 32",
                 "0902" => "NO DATA",
                 "LMI" => "OSAPI v2.60\rOK",
