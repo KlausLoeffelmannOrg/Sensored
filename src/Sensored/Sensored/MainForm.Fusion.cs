@@ -399,13 +399,11 @@ public partial class MainForm
         // Gauge animations use the render clock: a historical replay timestamp would instantly
         // expire the shock indicator. Measurement time remains unchanged in the engine and trace.
         DateTimeOffset presentationTime = DateTimeOffset.UtcNow;
-        // PresentObd below is the single live speedometer writer (OBD2, bridged OBD2 or GPS).
-        // Writing the fused speed here as well would flip the speedometer's source every frame,
-        // resetting its damping and acceleration history.
-        bool presentObdOwnsSpeed = !_paused && _lease is not null;
+        // Fusion speed is not displayed: PresentObd below is the single live speedometer writer
+        // (OBD2, bridged OBD2 or GPS receiver speed according to the selected profile).
         VehicleGaugeReadings gaugeReadings = GaugeDashboard.ApplyFusion(estimate, rawImu, presentationTime,
-            applySpeed: estimate?.HasAuthoritativeSpeed != true && !presentObdOwnsSpeed, applyAttitude: false);
-        if (estimate?.HasAuthoritativeSpeed == true && _obdReplayActive)
+            applySpeed: false, applyAttitude: false);
+        if (estimate?.HasAuthoritativeSpeed == true && _obdReplayActive && !PreferGpsInstrument)
         {
             _speedometer.SetVehicleSpeed(estimate.Speed,
                 estimate.SpeedSelection?.Reading?.MeasurementTime ?? estimate.Timestamp);

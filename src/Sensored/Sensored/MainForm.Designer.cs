@@ -94,7 +94,7 @@ partial class MainForm
         _consumptionTabHost = new ConsumptionTabView();
         _debugTabHost = new DebugTabView();
         _statusStrip = new SymbolStatusStrip();
-        _rawObdTabHost = new TabViews.ObdRawTabView();
+        _obdDataTabHost = new TabViews.ObdDataTabView();
         _statusLabel = new ToolStripStatusLabel();
         _replayPlayStatusButton = new SymbolStatusStripCommand();
         _replayStopStatusButton = new SymbolStatusStripCommand();
@@ -1112,7 +1112,7 @@ partial class MainForm
     private ConsumptionTabView _consumptionTabHost;
     private DebugTabView _debugTabHost;
     private SymbolStatusStrip _statusStrip;
-    private TabViews.ObdRawTabView _rawObdTabHost;
+    private TabViews.ObdDataTabView _obdDataTabHost;
     private ToolStripStatusLabel _statusLabel;
     private ToolStripStatusLabel _imuRateLabel;
     private SymbolStatusStripCommand _evaluationStatusButton;

@@ -9,6 +9,16 @@ internal sealed class VehicleTripAccumulator
 
     internal double Kilometers => Volatile.Read(ref _kilometers);
 
+    /// <summary>
+    ///  Starts a new trip at <paramref name="kilometers"/>, for example to continue an earlier trip.
+    /// </summary>
+    internal void Restart(double kilometers)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(kilometers);
+
+        Volatile.Write(ref _kilometers, double.IsFinite(kilometers) ? kilometers : 0d);
+    }
+
     internal void Observe(DateTimeOffset time, double speed)
     {
         if (time <= _previousTime)

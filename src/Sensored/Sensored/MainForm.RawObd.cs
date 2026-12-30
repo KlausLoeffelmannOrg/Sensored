@@ -3,10 +3,11 @@ using WarpToolkit.Windows.Bluetooth;
 
 namespace Sensored;
 
-/// <summary>Connects background raw OBD capture to the lazily refreshed fourth tab.</summary>
+/// <summary>Connects background raw OBD capture to the lazily refreshed raw data window.</summary>
 public partial class MainForm
 {
     private ObdRawTrafficCollector? _rawObd;
+    private ObdRawDataForm? _rawObdForm;
     private Exception? _observedRawObdFault;
     private bool _rawObdCommandPending;
 
@@ -26,15 +27,43 @@ public partial class MainForm
             ShowError("Raw OBD capture failed; any retained file may be incomplete", fault);
         }
 
-        if (!ReferenceEquals(_bottomTabControl.CurrentTab, _rawObdTabHost))
+        if (_rawObdForm is not { IsDisposed: false, Visible: true } form)
         {
             return;
         }
 
-        _rawObdTabHost.Present(_rawObd?.ReadSnapshot() ?? new(0, [], false, null),
+        form.View.Present(_rawObd?.ReadSnapshot() ?? new(0, [], false, null),
             !_shutdownStarted && !_obdReplayActive && _rawObd?.Fault is null && !_rawObdCommandPending,
             _rawObd?.Fault?.Message);
-        _rawObdTabHost.SetPending(_rawObdCommandPending);
+        form.View.SetPending(_rawObdCommandPending);
+    }
+
+    /// <summary>
+    ///  Shows the modeless OBD2 raw data window; recording continues after it is closed.
+    /// </summary>
+    private void ShowRawObdWindow()
+    {
+        if (_shutdownStarted)
+        {
+            return;
+        }
+
+        if (_rawObdForm is null || _rawObdForm.IsDisposed)
+        {
+            _rawObdForm = new ObdRawDataForm(this, _userSettings);
+            _rawObdForm.View.RecordRequested += OnRawObdRecordRequested;
+            _rawObdForm.View.StopRequested += OnRawObdStopRequested;
+            _rawObdForm.FormClosed += (_, _) => _rawObdForm = null;
+        }
+
+        _rawObdForm.Show();
+        if (_rawObdForm.WindowState == FormWindowState.Minimized)
+        {
+            _rawObdForm.WindowState = FormWindowState.Normal;
+        }
+
+        _rawObdForm.Activate();
+        PresentRawObd();
     }
 
     private async void OnRawObdRecordRequested(object? sender, EventArgs e)

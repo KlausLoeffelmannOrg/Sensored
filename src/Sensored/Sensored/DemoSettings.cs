@@ -80,6 +80,10 @@ internal static class DemoSettings
     internal const string FuelFillReportsKey = "Consumption.FillReports";
     internal const string PendingFuelFillReportKey = "Consumption.PendingFillReport";
     internal const string ConsumptionSummaryWidthKey = "Consumption.SummaryColumnWidth";
+    internal const string AutoSelectProfileByVinKey = "Consumption.AutoSelectProfileByVin";
+    internal const string TripContinuationMinutesKey = "Consumption.TripContinuationMinutes";
+    internal const string LastVehicleVinKey = "Consumption.LastVehicleVin";
+    internal const string LastVehicleUsedAtKey = "Consumption.LastVehicleUsedAt";
 
     /// <summary>
     ///  Applies saved display, source, route, and recording choices onto <paramref name="options"/>.
@@ -313,6 +317,8 @@ internal static class DemoSettings
         settings.Set(FillThresholdPercentKey, options.Consumption.FillThresholdPercent);
         settings.Set(FillSettleSecondsKey, options.Consumption.FillSettleSeconds);
         settings.Set(TankCapacityOverrideKey, options.Consumption.TankCapacityOverrideLiters);
+        settings.Set(AutoSelectProfileByVinKey, options.Consumption.AutoSelectProfileByVin);
+        settings.Set(TripContinuationMinutesKey, options.Consumption.TripContinuationMinutes);
     }
 
     /// <summary>
@@ -373,7 +379,12 @@ internal static class DemoSettings
             TankCapacityOverrideLiters = double.IsFinite(capacity)
                 && capacity is >= FuelTank.MinimumCapacityLiters and <= FuelTank.MaximumCapacityLiters
                     ? capacity
-                    : 0d
+                    : 0d,
+            AutoSelectProfileByVin = settings.Get(AutoSelectProfileByVinKey, fallback.AutoSelectProfileByVin),
+            TripContinuationMinutes = Math.Clamp(
+                settings.Get(TripContinuationMinutesKey, fallback.TripContinuationMinutes),
+                ConsumptionOptions.MinimumContinuationMinutes,
+                ConsumptionOptions.MaximumContinuationMinutes)
         };
     }
 

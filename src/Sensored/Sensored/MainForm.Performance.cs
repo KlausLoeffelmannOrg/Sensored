@@ -39,7 +39,7 @@ public partial class MainForm
                 ? new(gpsPosition.CoordinateTimestamp, gpsPosition.LatitudeDegrees,
                     gpsPosition.LongitudeDegrees, gpsPosition.AltitudeMeters)
                 : null;
-            SpeedUnit unit = Volatile.Read(ref _speedDisplayMode) >= 3
+            SpeedUnit unit = MilesOuterRing
                 ? SpeedUnit.MilesPerHour : SpeedUnit.KilometersPerHour;
             VehicleSpeedMeasurement? obd = _obdSource?.Latest.Speed;
             bool useObd = !PreferGpsInstrument && obd?.IsFreshAt(input.ArrivalTimestamp) == true;

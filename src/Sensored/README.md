@@ -1,4 +1,4 @@
-# Sensored
+﻿# Sensored
 
 `Sensored` is the driving-support WinForms client composed from `WarpToolkit.Sensors`,
 `WarpToolkit.Windows.Sensors`, `WarpToolkit.Sensors.Presentation`, and
@@ -47,20 +47,26 @@ Single-click/tap the speedometer or horizon to show its current source mode.
 Double-click/tap to cycle modes. The full caption holds for three seconds, fades
 for one second, and restores the ordinary indication; the mode letter stays visible.
 The horizon has seven alphabetic attitude/heading-source combinations.
-Speedometer modes are saved:
+Speedometer profiles are saved (earlier mode selections map to the equivalent profile):
 
-| Mode | Primary | Secondary |
+| Profile | Outer ring | Inner ring |
 |---|---|---|
 | A | km/h (OBD2) | mph (OBD2) |
-| B | km/h (OBD2) | km/h (GPS) |
+| B | mph (OBD2) | km/h (OBD2) |
 | C | km/h (GPS) | mph (GPS) |
-| D | mph (OBD2) | km/h (OBD2) |
-| E | mph (OBD2) | mph (GPS) |
-| F | mph (GPS) | km/h (GPS) |
+| D | mph (GPS) | km/h (GPS) |
+| E | km/h (OBD2) | km/h (GPS) |
+| F | mph (OBD2) | mph (GPS) |
 
-OBD modes explicitly indicate GPS fallback when OBD speed is unavailable. In that
-case the secondary readout uses the other unit instead of comparing GPS with itself.
-Instrument mode selection never changes the fusion input policy.
+OBD profiles explicitly indicate GPS fallback when OBD speed is unavailable. In that
+case the inner ring uses the other unit instead of comparing GPS with itself.
+Fused speed is no longer shown on the speedometer. Profile selection never changes
+the fusion input policy.
+
+A light-blue ball on the speedometer rim shows lateral (centrifugal) acceleration. It is
+computed without IMU sensors from OBD2 speed (or GPS speed) times the GPS course change
+rate, smoothed over about 0.7 s. It rests at the bottom and moves toward the outside of
+the curve, 120° per g (at most 75°); below about 11 km/h or without a GPS course it is hidden.
 
 Short OBD2 outages do not switch the speedometer to GPS immediately. For
 **Options > Source > Hold OBD2 values during outages** (default 5 s, 0 disables)
@@ -776,11 +782,12 @@ five-second command timeout, so ordinary BLE/ECU latency does not tear down a he
 Absent replies still time out and reconnect instead of blocking indefinitely or
 reusing late replies. After a BlueDriver command timeout on a connection that reported valid speed,
 the first targeted retry starts one second after cleanup instead of five. Failed startup attempts
-keep the five-second delay. **Raw OBD2** includes connection status and the failed command on
+keep the five-second delay. The **OBD2 raw data** window includes connection status and the failed command on
 timeouts. Terminal cleanup errors are surfaced and require restarting the app.
 
-For an intermittent connection, select **Raw OBD2 → Record** while parked, before enabling
-OBD2 or powering the adapter. Capture continues across reconnects and other tabs for up to
+For an intermittent connection, open **Options > Bluetooth > OBD2 raw data recording...** and
+select **Record** while parked, before enabling OBD2 or powering the adapter. The window is
+modeless; capture continues across reconnects, and after the window is closed, for up to
 30 minutes. After the drive, select **Stop** while parked. The displayed `.jsonl` file is under
 `RawObd` in the configured recording folder. It includes build versions, Bluetooth transport
 and GATT session events, and raw adapter messages. Failed commands record whether the write
@@ -832,6 +839,15 @@ minute resumes the selected profile and its consumption session without integrat
 fuel-flow samples across the gap. A different VIN, a longer outage, or a new connection after changing
 adapter settings requires normal profile resolution. Cancel leaves fuel tracking unassigned.
 Configure profiles only while parked or through a passenger.
+
+**Options > Consumption > Use the car profile matching the VIN read from the car without
+asking** (on by default) skips the
+profile dialog whenever the VIN can be read: the most recently used profile with that VIN
+is activated, and an unknown VIN gets a new profile (named after the decoded model, or
+`Vehicle …` plus the VIN's last six characters) that you can rename later. When that profile
+was last used less than **Continue the previous trip within (minutes)** ago (default 30, 1–999) and no
+other VIN was used meanwhile, the previous session continues: trip distance, fuel used,
+duration and sportiness carry over instead of starting at zero.
 
 Open **Tools > Options > Fuel > Car profiles and shared fuel folder...** to manage the
 selection and storage folder. The default is `Apps\Sensored\Vehicles` beneath an
@@ -1407,7 +1423,9 @@ fit; the chosen offset is restored on the next start. Map rendering debug inform
 and is off by default.
 
 The lower part of the right column is a `FluentTabControl` with **Telemetry**, **Raw Data**,
-**Route sections**, **Raw OBD2**, **Consumption** and **Debug** tabs. A toolbar toggle switches it to a side-by-side split view that shows the
+**Route sections**, **Other OBD Data**, **Consumption** and **Debug** tabs. **Other OBD Data** shows
+the remaining standard OBD2 values (engine, fuel/air, voltage, ambient) and the GPS-derived lateral
+acceleration as decimal-aligned animated values; values older than 10 s show as unavailable. A toolbar toggle switches it to a side-by-side split view that shows the
 telemetry group boxes next to the route sections and the debug log; the chosen mode is restored on
 the next start.
 

@@ -6,6 +6,14 @@ namespace Sensored;
 /// <summary>Edits explicit Bluetooth roles without pairing or opening device sessions.</summary>
 internal sealed partial class OptionsDialog
 {
+    /// <summary>
+    ///  Raised when the driver opens the modeless OBD2 raw data recording window.
+    /// </summary>
+    internal event EventHandler? RawObdWindowRequested;
+
+    private void OnRawObdWindowClick(object? sender, EventArgs e)
+        => RawObdWindowRequested?.Invoke(this, EventArgs.Empty);
+
     private const int BluetoothScanSeconds = 20;
     private readonly Dictionary<string, BluetoothDeviceInfo> _discoveredDevices = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<string, ListViewItem> _deviceRows = [with(StringComparer.OrdinalIgnoreCase)];

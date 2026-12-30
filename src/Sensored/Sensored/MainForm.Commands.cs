@@ -1301,6 +1301,7 @@ public partial class MainForm
         dialog.EvaluationStatusRequested += (_, _) => ShowEvaluationStatus();
         dialog.CanReportFuelFill = !_obdReplayActive;
         dialog.FuelFillReportRequested += (_, _) => ShowManualFuelFillDialog(dialog);
+        dialog.RawObdWindowRequested += (_, _) => ShowRawObdWindow();
         dialog.CarProfilesRequested += (_, _) =>
         {
             ShowVehicleProfiles(dialog);

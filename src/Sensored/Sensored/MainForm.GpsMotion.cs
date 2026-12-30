@@ -63,6 +63,27 @@ public partial class MainForm
         }
     }
 
+    /// <summary>
+    ///  Derives lateral acceleration from the GPS course change and OBD2 speed, or GPS speed without OBD2.
+    /// </summary>
+    /// <returns>The lateral acceleration in g; positive in a right turn, NaN without fresh GPS.</returns>
+    private double ObserveLateralAcceleration(ObdBridgedSpeed? obdSpeed)
+    {
+        if (!_displayedGpsFresh || _displayedGpsMotion is not { } gps)
+        {
+            _lateralAcceleration.Reset();
+
+            return double.NaN;
+        }
+
+        double course = double.IsFinite(gps.ReceiverCourseDegrees)
+            ? gps.ReceiverCourseDegrees
+            : gps.FourPoint.CourseDegrees;
+        double speed = obdSpeed?.MetersPerSecond ?? gps.ReceiverSpeedMetersPerSecond;
+
+        return _lateralAcceleration.Observe(gps.Timestamp, course, speed);
+    }
+
     private void ApplyGpsMotionReadouts()
     {
         if (_paused)

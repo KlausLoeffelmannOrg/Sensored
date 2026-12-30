@@ -115,6 +115,7 @@ internal sealed class ConsumptionTracker
     private readonly FuelFlowModel _flowModel = new();
     private ConsumptionSample? _previous;
     private DateTimeOffset _sessionStart;
+    private ConsumptionBlock? _continued;
 
     /// <summary>
     ///  Creates an empty tracker.
@@ -138,6 +139,12 @@ internal sealed class ConsumptionTracker
         => _slices.Count > 0;
 
     /// <summary>
+    ///  Gets the earlier session this session continues, or <see langword="null"/>.
+    /// </summary>
+    internal ConsumptionBlock? Continued
+        => _continued;
+
+    /// <summary>
     ///  Clears the session.
     /// </summary>
     internal void Reset()
@@ -145,7 +152,20 @@ internal sealed class ConsumptionTracker
         _slices.Clear();
         _levelWindow.Clear();
         _previous = null;
+        _continued = null;
         Version++;
+    }
+
+    /// <summary>
+    ///  Starts an empty session that continues an earlier session's totals.
+    /// </summary>
+    /// <param name="previous">The persisted totals of the session to continue.</param>
+    internal void Continue(ConsumptionBlock previous)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+
+        Reset();
+        _continued = previous;
     }
 
     /// <summary>
@@ -259,9 +279,77 @@ internal sealed class ConsumptionTracker
     ///  Aggregates the whole session, or returns <see langword="null"/> without data.
     /// </summary>
     internal ConsumptionBlock? Session(double capacityLiters)
-        => _slices.Count == 0
+    {
+        ConsumptionBlock? current = _slices.Count == 0
             ? null
             : Aggregate(_sessionStart, TimeSpan.MaxValue, _slices, capacityLiters, complete: false);
+
+        return _continued is { } continued
+            ? Combine(continued, current)
+            : current;
+    }
+
+    /// <summary>
+    ///  Combines an earlier session with the session that continues it, keeping the earlier start so
+    ///  the persisted checkpoint of the earlier session is replaced rather than counted twice.
+    /// </summary>
+    internal static ConsumptionBlock Combine(ConsumptionBlock earlier, ConsumptionBlock? later)
+    {
+        if (later is null)
+        {
+            return earlier;
+        }
+
+        DateTimeOffset end = later.Start + later.Duration;
+        TimeSpan span = end > earlier.Start + earlier.Duration
+            ? end - earlier.Start
+            : earlier.Duration;
+
+        return new ConsumptionBlock(
+            Start: earlier.Start,
+            Duration: span,
+            Liters: SumOfFinite(earlier.Liters, later.Liters),
+            Kilometers: SumOfFinite(earlier.Kilometers, later.Kilometers),
+            SportinessPercent: WeightedMean(
+                earlier.SportinessPercent,
+                earlier.Duration,
+                later.SportinessPercent,
+                later.Duration),
+            BatteryStartPercent: double.IsFinite(earlier.BatteryStartPercent)
+                ? earlier.BatteryStartPercent
+                : later.BatteryStartPercent,
+            BatteryEndPercent: double.IsFinite(later.BatteryEndPercent)
+                ? later.BatteryEndPercent
+                : earlier.BatteryEndPercent,
+            PureBatteryTime: earlier.PureBatteryTime + later.PureBatteryTime,
+            Source: later.Source == ConsumptionSource.None
+                ? earlier.Source
+                : later.Source);
+    }
+
+    private static double SumOfFinite(double first, double second)
+        => (double.IsFinite(first), double.IsFinite(second)) switch
+        {
+            (true, true) => first + second,
+            (true, false) => first,
+            (false, true) => second,
+            _ => double.NaN
+        };
+
+    private static double WeightedMean(double first, TimeSpan firstWeight, double second, TimeSpan secondWeight)
+    {
+        bool firstValid = double.IsFinite(first) && firstWeight > TimeSpan.Zero;
+        bool secondValid = double.IsFinite(second) && secondWeight > TimeSpan.Zero;
+
+        return (firstValid, secondValid) switch
+        {
+            (true, true) => (first * firstWeight.TotalSeconds + second * secondWeight.TotalSeconds)
+                / (firstWeight.TotalSeconds + secondWeight.TotalSeconds),
+            (true, false) => first,
+            (false, true) => second,
+            _ => double.NaN
+        };
+    }
 
     private static ConsumptionBlock Aggregate(
         DateTimeOffset start,

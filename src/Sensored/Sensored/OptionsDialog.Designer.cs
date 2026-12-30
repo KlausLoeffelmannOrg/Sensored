@@ -75,6 +75,7 @@ partial class OptionsDialog
         _bluetoothSearchLabel = new Label();
         _bluetoothSearchUpDown = new NumericUpDown();
         _blueDriverMultiPidCheckBox = new CheckBox();
+        _rawObdWindowButton = new Button();
         _sensorsPage = new TabPage();
         _sensorsLayout = new TableLayoutPanel();
         _sensorSourceLabel = new Label();
@@ -572,11 +573,13 @@ partial class OptionsDialog
         _bluetoothLayout.Controls.Add(_bluetoothSearchLabel, 0, 7);
         _bluetoothLayout.Controls.Add(_bluetoothSearchUpDown, 1, 7);
         _bluetoothLayout.Controls.Add(_blueDriverMultiPidCheckBox, 0, 8);
+        _bluetoothLayout.Controls.Add(_rawObdWindowButton, 0, 9);
         _bluetoothLayout.Dock = DockStyle.Top;
         _bluetoothLayout.Location = new Point(0, 0);
         _bluetoothLayout.Name = "_bluetoothLayout";
         _bluetoothLayout.Padding = new Padding(12);
-        _bluetoothLayout.RowCount = 9;
+        _bluetoothLayout.RowCount = 10;
+        _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle());
         _bluetoothLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -808,6 +811,23 @@ partial class OptionsDialog
         _blueDriverMultiPidCheckBox.Size = new Size(700, 41);
         _blueDriverMultiPidCheckBox.TabIndex = 12;
         _blueDriverMultiPidCheckBox.Text = "Experimental: batch BlueDriver requests (multi-PID)";
+        // 
+        // _rawObdWindowButton
+        // 
+        _rawObdWindowButton.AccessibleDescription = "Opens a window that shows the live adapter traffic and records raw OBD2 data to a file.";
+        _rawObdWindowButton.AccessibleName = "Open the OBD2 raw data recording window";
+        _rawObdWindowButton.Anchor = AnchorStyles.Left;
+        _rawObdWindowButton.AutoSize = true;
+        _rawObdWindowButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _bluetoothLayout.SetColumnSpan(_rawObdWindowButton, 2);
+        _rawObdWindowButton.Location = new Point(19, 1036);
+        _rawObdWindowButton.Margin = new Padding(7);
+        _rawObdWindowButton.Name = "_rawObdWindowButton";
+        _rawObdWindowButton.Size = new Size(300, 45);
+        _rawObdWindowButton.TabIndex = 13;
+        _rawObdWindowButton.Text = "OBD2 raw data recording...";
+        _rawObdWindowButton.UseVisualStyleBackColor = true;
+        _rawObdWindowButton.Click += OnRawObdWindowClick;
         // 
         // _sensorsPage
         // 
@@ -1910,6 +1930,7 @@ partial class OptionsDialog
     private Label _obdAdapterLabel;
     private ComboBox _obdAdapterComboBox;
     private CheckBox _blueDriverMultiPidCheckBox;
+    private Button _rawObdWindowButton;
     private Label _accelerationDampingLabel;
     private ComboBox _accelerationDampingComboBox;
     private Label _accelerationDampingHintLabel;

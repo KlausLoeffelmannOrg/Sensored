@@ -1,3 +1,4 @@
+﻿using System.Globalization;
 using System.Text.Json;
 using WarpToolkit.Windows.Bluetooth;
 
@@ -103,13 +104,17 @@ public partial class MainForm
             try
             {
                 SaveSharedFuelState();
+                bool selectByVin = _options.Consumption.AutoSelectProfileByVin
+                    && VehicleProfile.NormalizeVin(identity.Vin) is not null;
                 VehicleProfile? matched = identity.Vin is null ? null : _vehicleStore?.FindByVin(identity.Vin);
-                matched = CompleteProfileFromIdentity(matched, identity);
+                matched = CompleteProfileFromIdentity(matched, identity, createIncomplete: selectByVin);
                 ClearVehicleFuelContext();
-                if (matched is not null && !string.IsNullOrWhiteSpace(matched.Manufacturer)
-                    && !string.IsNullOrWhiteSpace(matched.Model))
+                if (matched is not null
+                    && (selectByVin
+                        || (!string.IsNullOrWhiteSpace(matched.Manufacturer)
+                            && !string.IsNullOrWhiteSpace(matched.Model))))
                 {
-                    ActivateVehicleProfile(matched);
+                    ActivateVehicleProfile(matched, identity.Vin);
                 }
                 else
                 {
@@ -141,26 +146,32 @@ public partial class MainForm
     ///  Creates a profile for a fully identified new car, or fills in missing manufacturer/model of a
     ///  VIN-matched profile. User-entered values are never overwritten. Returns the profile to use, if any.
     /// </summary>
-    private VehicleProfile? CompleteProfileFromIdentity(VehicleProfile? matched, VehicleIdentification identity)
+    /// <param name="createIncomplete">
+    ///  Whether a car known only by its VIN gets a profile as well; its name can be edited later.
+    /// </param>
+    private VehicleProfile? CompleteProfileFromIdentity(
+        VehicleProfile? matched,
+        VehicleIdentification identity,
+        bool createIncomplete = false)
     {
-        if (_vehicleStore is null || identity.Vin is null)
+        if (_vehicleStore is null || VehicleProfile.NormalizeVin(identity.Vin) is not { } vin)
         {
             return matched;
         }
 
         if (matched is null)
         {
-            if (!identity.IsComplete)
+            if (!identity.IsComplete && !createIncomplete)
             {
                 return null;
             }
 
             VehicleProfile created = new()
             {
-                Name = identity.SuggestedName!,
-                Manufacturer = identity.Manufacturer!,
-                Model = identity.Model!,
-                Vin = identity.Vin
+                Name = identity.SuggestedName ?? $"Vehicle …{vin[^6..]}",
+                Manufacturer = identity.Manufacturer ?? string.Empty,
+                Model = identity.Model ?? string.Empty,
+                Vin = vin
             };
             _vehicleStore.SaveProfile(created);
             _log.Information($"Vehicle profile created from Bluetooth identification: {created.Name}.");
@@ -227,7 +238,9 @@ public partial class MainForm
             _vehicleFolder = store.Folder;
             _userSettings?.Set(VehicleFolderKey, _vehicleFolder);
             ClearVehicleFuelContext();
-            ActivateVehicleProfile(profile);
+            ActivateVehicleProfile(
+                profile,
+                identity?.Vin ?? (_obdSource?.Latest is { Connected: true } live ? live.Vehicle?.Vin : null));
             if (dialog.ImportLegacy)
             {
                 if (!_vehicleFuelState.LegacyImported)
@@ -279,7 +292,11 @@ public partial class MainForm
         _statusNotification?.Dismiss();
     }
 
-    private void ActivateVehicleProfile(VehicleProfile profile)
+    /// <param name="profile">The profile to activate.</param>
+    /// <param name="detectedVin">
+    ///  The VIN read from the connected car, which allows continuing the car's previous trip.
+    /// </param>
+    private void ActivateVehicleProfile(VehicleProfile profile, string? detectedVin = null)
     {
         VehicleFuelState state = _vehicleStore!.LoadState(profile.Id, _log.Warning);
         _vehicleProfile = profile;
@@ -301,8 +318,61 @@ public partial class MainForm
         _pendingReportedFill = state.PendingReport;
         _consumptionTabHost.PresentProfile(profile, _vehicleFolder);
         _log.Information($"Vehicle profile selected: {profile.Name}.");
-        NotifyStatusChange($"Fuel profile: {profile.Name}");
+        string? vin = VehicleProfile.NormalizeVin(detectedVin);
+        ConsumptionBlock? continued = vin is not null && vin == profile.Vin
+            ? StartVehicleTrip(vin, state.Sessions)
+            : null;
+        _userSettings?.Set(DemoSettings.LastVehicleVinKey, profile.Vin ?? string.Empty);
+        _userSettings?.Flush();
+        NotifyStatusChange(continued is null
+            ? $"Fuel profile: {profile.Name}"
+            : string.Create(
+                CultureInfo.CurrentCulture,
+                $"Fuel profile: {profile.Name}; trip continued ({continued.Kilometers:0.0} km)"));
     }
+
+    /// <summary>
+    ///  Continues the car's latest persisted session when it ended within the continuation window and
+    ///  no other car was used on this device meanwhile; otherwise starts a new trip.
+    /// </summary>
+    /// <returns>The continued session, or <see langword="null"/> for a new trip.</returns>
+    private ConsumptionBlock? StartVehicleTrip(string vin, ConsumptionBlock[] sessions)
+    {
+        string? lastVin = _userSettings?.Get<string?>(DemoSettings.LastVehicleVinKey, null);
+        ConsumptionBlock? latest = sessions.MaxBy(session => session.Start + session.Duration);
+        ConsumptionBlock? continued = latest is not null
+            && lastVin == vin
+            && IsWithinContinuationWindow(
+                ended: latest.Start + latest.Duration,
+                now: DateTimeOffset.UtcNow,
+                window: TimeSpan.FromMinutes(_options.Consumption.TripContinuationMinutes))
+                ? latest
+                : null;
+
+        if (continued is null)
+        {
+            _vehicleTrip.Restart(0d);
+
+            return null;
+        }
+
+        _consumption.Continue(continued);
+        _persistedSession = continued;
+        _presentedConsumptionVersion = -1;
+        _vehicleTrip.Restart(double.IsFinite(continued.Kilometers) ? Math.Max(0d, continued.Kilometers) : 0d);
+        _log.Information(string.Create(
+            CultureInfo.InvariantCulture,
+            $"Trip continued from {continued.Start:O}: {continued.Kilometers:0.00} km, {continued.Liters:0.00} L."));
+
+        return continued;
+    }
+
+    /// <summary>
+    ///  Returns whether a session that ended at <paramref name="ended"/> is still the current trip.
+    /// </summary>
+    internal static bool IsWithinContinuationWindow(DateTimeOffset ended, DateTimeOffset now, TimeSpan window)
+        => now - ended <= window
+            && now - ended >= -TimeSpan.FromMinutes(1);
 
     private void ImportLegacyFuelData()
     {

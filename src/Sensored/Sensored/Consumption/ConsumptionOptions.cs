@@ -43,6 +43,27 @@ internal sealed record ConsumptionOptions
     internal double TankCapacityOverrideLiters { get; init; }
 
     /// <summary>
+    ///  Gets the smallest selectable trip continuation window in minutes.
+    /// </summary>
+    internal const int MinimumContinuationMinutes = 1;
+
+    /// <summary>
+    ///  Gets the largest selectable trip continuation window in minutes.
+    /// </summary>
+    internal const int MaximumContinuationMinutes = 999;
+
+    /// <summary>
+    ///  Gets whether a VIN read from the car selects that car's profile without asking.
+    /// </summary>
+    internal bool AutoSelectProfileByVin { get; init; } = true;
+
+    /// <summary>
+    ///  Gets how long after its last use a VIN-identified car continues its previous trip,
+    ///  provided no other VIN was used meanwhile.
+    /// </summary>
+    internal int TripContinuationMinutes { get; init; } = 30;
+
+    /// <summary>
     ///  Gets a one-time, non-persisted request to discard the learned tank capacity.
     /// </summary>
     internal bool ForgetLearnedCapacity { get; init; }

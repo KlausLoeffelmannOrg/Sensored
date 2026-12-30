@@ -223,19 +223,16 @@ namespace Sensored
             _bottomTabControl.AddTab("Telemetry", _telemetryTabHost);
             _bottomTabControl.AddTab("Raw Data", _gpsMotionTabHost);
             _bottomTabControl.AddTab("Route sections", _routeSectionTabHost);
-            _bottomTabControl.AddTab("Raw OBD2", _rawObdTabHost);
+            _bottomTabControl.AddTab("Other OBD Data", _obdDataTabHost);
             _bottomTabControl.AddTab("Consumption", _consumptionTabHost);
             _bottomTabControl.AddTab("Debug", _debugTabHost);
-            _rawObdTabHost.RecordRequested += OnRawObdRecordRequested;
-            _rawObdTabHost.StopRequested += OnRawObdStopRequested;
-            _bottomTabControl.TabChanged += (_, _) => PresentRawObd();
 
             _debugTabHost.Attach(_log);
             InitializeInstrumentModes();
             ContextMenuStrip speedMenu = new(components);
-            ToolStripMenuItem compareGps = new("Cycle speed source and units")
+            ToolStripMenuItem compareGps = new("Next speedometer profile (A–F)")
             {
-                ToolTipText = "Same as double-tapping the speedometer; a single tap shows the current mode."
+                ToolTipText = "A/B: OBD2 km/h·mph, C/D: GPS km/h·mph, E/F: OBD2 outer with GPS inner. Same as double-tapping the speedometer; a single tap shows the current profile."
             };
             compareGps.Click += OnSpeedModeChangeRequested;
             speedMenu.Items.Add(compareGps);
@@ -1487,6 +1484,7 @@ namespace Sensored
             _ownedTelemetryFont = newTelemetryFont;
 
             _telemetryTabHost.ApplyTelemetryFont(newTelemetryFont);
+            _obdDataTabHost.ApplyTelemetryFont(newTelemetryFont);
             _gpsMotionTabHost.Font = newTelemetryFont;
             oldTelemetryFont?.Dispose();
         }

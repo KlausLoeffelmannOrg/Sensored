@@ -542,11 +542,12 @@ public sealed class FusionSetupAppTests
             {
                 SetField(form, "_speedDisplayMode", mode);
                 Invoke(form, "ApplySpeedModeOptions");
-                Invoke(form, "UpdateSpeedModeCaption", mode % 3 != 2, false);
+                bool gpsProfile = mode is 2 or 3;
+                Invoke(form, "UpdateSpeedModeCaption", !gpsProfile, false);
                 Assert.StartsWith($"{(char)('A' + mode)}:", speed.DisplayModeLabel);
-                Assert.Equal(mode >= 3 ? SpeedUnit.MilesPerHour : SpeedUnit.KilometersPerHour, speed.DisplayUnit);
-                Assert.Equal(mode % 3 == 1, speed.ShowGpsSpeed);
-                Assert.Equal(mode % 3 == 2, speed.DisplayModeLabel.Contains("(GPS)") && !speed.DisplayModeLabel.Contains("(OBD2)"));
+                Assert.Equal(mode % 2 == 1 ? SpeedUnit.MilesPerHour : SpeedUnit.KilometersPerHour, speed.DisplayUnit);
+                Assert.Equal(mode >= 4, speed.ShowGpsSpeed);
+                Assert.Equal(gpsProfile, speed.DisplayModeLabel.Contains(": GPS ") && !speed.DisplayModeLabel.Contains("OBD2"));
                 typeof(D2DSpeedometer).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!
                     .Invoke(speed, [EventArgs.Empty]);
                 Assert.Equal(mode, Field<int>(form, "_speedDisplayMode"));
@@ -593,7 +594,7 @@ public sealed class FusionSetupAppTests
     [Theory]
     [InlineData(12f)]
     [InlineData(24f)]
-    public async Task LongStatusMessagesStaySingleRowAndRawObdRefreshRequiresTheFourthTab(float fontSize)
+    public async Task LongStatusMessagesStaySingleRowAndRawObdRefreshRequiresTheRawWindow(float fontSize)
         => await RunStaAsync(async () =>
         {
             await using SensorService service = CreateService();
@@ -630,25 +631,26 @@ public sealed class FusionSetupAppTests
             Assert.True(gps.Width > narrowGpsWidth);
             Assert.Equal(height, status.Height);
 
-            UserControl rawView = Field<UserControl>(form, "_rawObdTabHost");
-            TextBox messages = Field<TextBox>(rawView, "_messages");
             collector.Publish(new(DateTimeOffset.UtcNow, "RX", "7E8 03 41 0D 10"));
             await collector.StopRecordingAsync();
             Invoke(form, "PresentRawObd");
-            Assert.Empty(messages.Text);
             var tabs = Field<WarpToolkit.WinForms.Containers.FluentTabControl>(form, "_bottomTabControl");
             tabs.CurrentTabIndex = 3;
-            Assert.Same(rawView, tabs.CurrentTab);
-            Invoke(form, "PresentRawObd");
-            Assert.Contains("7E8 03 41 0D 10", messages.Text);
+            Assert.Same(Field<UserControl>(form, "_obdDataTabHost"), tabs.CurrentTab);
             tabs.CurrentTabIndex = 4;
             Assert.Same(Field<UserControl>(form, "_consumptionTabHost"), tabs.CurrentTab);
             tabs.CurrentTabIndex = 0;
+            Invoke(form, "ShowRawObdWindow");
+            Form rawWindow = Field<Form>(form, "_rawObdForm");
+            TextBox messages = Field<TextBox>(Field<UserControl>(rawWindow, "_rawView"), "_messages");
+            Assert.Contains("7E8 03 41 0D 10", messages.Text);
+            rawWindow.Hide();
             string retained = messages.Text;
             collector.Publish(new(DateTimeOffset.UtcNow, "RX", "Not on screen yet"));
             await collector.StopRecordingAsync();
             Invoke(form, "PresentRawObd");
             Assert.Equal(retained, messages.Text);
+            rawWindow.Close();
             await InvokeTask(form, "StopRawObdAsync");
         });
 

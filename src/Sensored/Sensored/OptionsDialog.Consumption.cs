@@ -114,6 +114,42 @@ internal sealed partial class OptionsDialog
         UseVisualStyleBackColor = true
     };
 
+    private readonly CheckBox _autoSelectProfileByVinCheckBox = new()
+    {
+        Name = "_autoSelectProfileByVinCheckBox",
+        Text = "Use the car profile matching the VIN read from the car without asking",
+        AccessibleDescription = "When the OBD2 adapter reads the VIN, the profile last used with that VIN is selected automatically; a new profile is created for an unknown VIN.",
+        AutoSize = true,
+        Anchor = AnchorStyles.Left,
+        Margin = new Padding(3),
+        UseVisualStyleBackColor = true
+    };
+
+    private readonly Label _tripContinuationLabel = new()
+    {
+        Name = "_tripContinuationLabel",
+        Text = "Continue the previous trip within (minutes)",
+        AutoSize = true,
+        Anchor = AnchorStyles.Left,
+        Margin = new Padding(3)
+    };
+
+    private readonly NumericUpDown _tripContinuationMinutes = new()
+    {
+        Name = "_tripContinuationMinutes",
+        AccessibleName = "Minutes after the car's last use within which its previous trip continues",
+        AccessibleDescription = "Distance and consumption continue only if no other VIN was used meanwhile.",
+        Minimum = ConsumptionOptions.MinimumContinuationMinutes,
+        Maximum = ConsumptionOptions.MaximumContinuationMinutes,
+        Increment = 5,
+        DecimalPlaces = 0,
+        Anchor = AnchorStyles.Left,
+        Margin = new Padding(3),
+        AutoSize = false,
+        Height = 23,
+        Width = 96
+    };
+
     private readonly Label _consumptionExplanationLabel = new()
     {
         Name = "_consumptionExplanationLabel",
@@ -196,7 +232,7 @@ internal sealed partial class OptionsDialog
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        layout.RowCount = 8;
+        layout.RowCount = 10;
         for (int row = 0; row < layout.RowCount; row++)
         {
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -212,11 +248,15 @@ internal sealed partial class OptionsDialog
         layout.Controls.Add(_tankCapacityLiters, 1, 3);
         layout.Controls.Add(_forgetLearnedCapacityCheckBox, 0, 4);
         layout.SetColumnSpan(_forgetLearnedCapacityCheckBox, 2);
-        layout.Controls.Add(_consumptionExplanationLabel, 0, 5);
+        layout.Controls.Add(_autoSelectProfileByVinCheckBox, 0, 5);
+        layout.SetColumnSpan(_autoSelectProfileByVinCheckBox, 2);
+        layout.Controls.Add(_tripContinuationLabel, 0, 6);
+        layout.Controls.Add(_tripContinuationMinutes, 1, 6);
+        layout.Controls.Add(_consumptionExplanationLabel, 0, 7);
         layout.SetColumnSpan(_consumptionExplanationLabel, 2);
-        layout.Controls.Add(_reportFuelFillButton, 0, 6);
+        layout.Controls.Add(_reportFuelFillButton, 0, 8);
         layout.SetColumnSpan(_reportFuelFillButton, 2);
-        layout.Controls.Add(_carProfilesButton, 0, 7);
+        layout.Controls.Add(_carProfilesButton, 0, 9);
         layout.SetColumnSpan(_carProfilesButton, 2);
         _reportFuelFillButton.Click += (_, _) => FuelFillReportRequested?.Invoke(this, EventArgs.Empty);
         page.Controls.Add(layout);
@@ -235,6 +275,11 @@ internal sealed partial class OptionsDialog
             consumption.TankCapacityOverrideLiters,
             0d,
             FuelTank.MaximumCapacityLiters);
+        _autoSelectProfileByVinCheckBox.Checked = consumption.AutoSelectProfileByVin;
+        _tripContinuationMinutes.Value = Math.Clamp(
+            consumption.TripContinuationMinutes,
+            ConsumptionOptions.MinimumContinuationMinutes,
+            ConsumptionOptions.MaximumContinuationMinutes);
 
         _consumptionSectionButton.Symbol = SensorDemoSymbols.OptionsDisplay;
         _consumptionSectionButton.ToolTipText = "Fuel unit, tank-fill detection and consumption histogram options";
@@ -252,6 +297,7 @@ internal sealed partial class OptionsDialog
         {
             _consumptionExplanationLabel.MaximumSize = limit;
             _forgetLearnedCapacityCheckBox.MaximumSize = limit;
+            _autoSelectProfileByVinCheckBox.MaximumSize = limit;
         }
     }
 
@@ -267,7 +313,9 @@ internal sealed partial class OptionsDialog
             TankCapacityOverrideLiters = capacity >= (decimal)FuelTank.MinimumCapacityLiters
                 ? (double)capacity
                 : 0d,
-            ForgetLearnedCapacity = _forgetLearnedCapacityCheckBox.Checked
+            ForgetLearnedCapacity = _forgetLearnedCapacityCheckBox.Checked,
+            AutoSelectProfileByVin = _autoSelectProfileByVinCheckBox.Checked,
+            TripContinuationMinutes = (int)_tripContinuationMinutes.Value
         };
     }
 }

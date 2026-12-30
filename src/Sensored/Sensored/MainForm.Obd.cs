@@ -25,6 +25,7 @@ public partial class MainForm
     private Exception? _terminalObdFailure;
     private bool _obdSpeedWasEffective;
     private VehicleTripAccumulator _vehicleTrip = new();
+    private readonly LateralAccelerationEstimator _lateralAcceleration = new();
     private long _obdGeneration;
     private bool _obdConnected;
     private SensorReferenceSpeed _referenceSpeed = new();
@@ -320,6 +321,11 @@ public partial class MainForm
                 ? TimeSpan.Zero
                 : TimeSpan.FromSeconds(_options.ObdSpeedBridgeSeconds));
         ObserveConsumption(snapshot, now);
+        if (ReferenceEquals(_bottomTabControl.CurrentTab, _obdDataTabHost))
+        {
+            _obdDataTabHost.Present(snapshot, now, _speedometer.LateralAccelerationG);
+        }
+
         if (_speedometer.TripKilometers != _vehicleTrip.Kilometers)
         {
             _speedometer.SetTripKilometers(_vehicleTrip.Kilometers);
@@ -363,6 +369,13 @@ public partial class MainForm
                     _displayedGpsFresh ? _displayedGpsMotion?.ReceiverSpeedMetersPerSecond ?? double.NaN : double.NaN,
                     _displayedGpsMotion?.Timestamp ?? now);
             }
+
+            _speedometer.LateralAccelerationG = ObserveLateralAcceleration(fresh || bridged ? obdSpeed : null);
+        }
+        else
+        {
+            _lateralAcceleration.Reset();
+            _speedometer.LateralAccelerationG = double.NaN;
         }
 
         PresentPerformanceTiming();
