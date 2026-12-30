@@ -110,7 +110,8 @@ internal sealed partial class VehicleProfileDialog : Form
     }
 
     private static bool IsStorageError(Exception exception)
-        => exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or ArgumentException or InvalidOperationException;
+        => exception is IOException or InvalidDataException or UnauthorizedAccessException
+            or System.Text.Json.JsonException or ArgumentException or InvalidOperationException;
 
     private void OnBrowse(object? sender, EventArgs e)
     {

@@ -5,7 +5,7 @@ namespace Sensored;
 
 /// <summary>
 ///  Persists vehicle identities and per-device fuel snapshots in an optionally OneDrive-backed folder.
-///  Reads never create folders; corrupt or unsupported documents fail explicitly.
+///  Reads never create folders. Unreadable fuel snapshots do not discard healthy sibling snapshots.
 /// </summary>
 internal sealed class VehicleProfileStore
 {
@@ -19,6 +19,7 @@ internal sealed class VehicleProfileStore
     };
 
     private readonly string _deviceId;
+    private readonly HashSet<string> _reportedSnapshots = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///  Creates a store without touching disk. Device identities must be GUIDs, not arbitrary paths.
@@ -145,9 +146,13 @@ internal sealed class VehicleProfileStore
     ///  fuel observation. Each timestamped group outranks unversioned snapshots independently; a group
     ///  with no timestamps uses save time. History is merged, and missing snapshots yield an empty state.
     /// </summary>
-    public VehicleFuelState LoadState(Guid vehicleId)
+    public VehicleFuelState LoadState(Guid vehicleId, Action<string>? reportWarning = null)
     {
-        StateDocument[] documents = LoadStateDocuments(vehicleId);
+        StateDocument[] documents = LoadStateDocuments(
+            vehicleId: vehicleId,
+            reportWarning: reportWarning,
+            writePath: null,
+            backupLocalSnapshot: out _);
         VehicleFuelState latest = documents.LastOrDefault()?.State ?? new VehicleFuelState();
         VehicleFuelState freshestObservation = documents
             .Where(document => document.State.FuelObservedAt is not null)
@@ -173,17 +178,32 @@ internal sealed class VehicleProfileStore
 
     /// <summary>
     ///  Writes only this device's snapshot, retaining historical values already synchronized from others.
-    ///  It never rewrites another device's file or a shared consolidated state.
+    ///  A malformed local snapshot is backed up as part of replacing it. Other devices' files
+    ///  and snapshots from an unsupported version are never rewritten.
     /// </summary>
-    public void SaveState(Guid vehicleId, VehicleFuelState state)
+    public void SaveState(Guid vehicleId, VehicleFuelState state, Action<string>? reportWarning = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ValidateState(state);
-        StateDocument[] documents = LoadStateDocuments(vehicleId);
+        string path = Path.Combine(VehicleFolder(vehicleId), $"state-{_deviceId}.json");
+        StateDocument[] documents = LoadStateDocuments(
+            vehicleId: vehicleId,
+            reportWarning: reportWarning,
+            writePath: path,
+            backupLocalSnapshot: out bool backupLocalSnapshot);
         VehicleFuelState merged = MergeHistory(state, documents);
+        string? backup = backupLocalSnapshot ? path + $".{Guid.NewGuid():N}.corrupt" : null;
         WriteDocument(
-            Path.Combine(VehicleFolder(vehicleId), $"state-{_deviceId}.json"),
-            new StateDocument(SchemaVersion, DateTimeOffset.UtcNow, merged));
+            path,
+            new StateDocument(SchemaVersion, DateTimeOffset.UtcNow, merged),
+            backup);
+
+        if (backup is not null)
+        {
+            reportWarning?.Invoke($"Recreated the local vehicle fuel snapshot. Original preserved at: {backup}");
+        }
+
+        _reportedSnapshots.Remove(path);
     }
 
     private string VehicleFolder(Guid vehicleId)
@@ -196,39 +216,106 @@ internal sealed class VehicleProfileStore
         return Path.Combine(Folder, vehicleId.ToString("N"));
     }
 
-    private StateDocument[] LoadStateDocuments(Guid vehicleId)
+    private StateDocument[] LoadStateDocuments(
+        Guid vehicleId,
+        Action<string>? reportWarning,
+        string? writePath,
+        out bool backupLocalSnapshot)
     {
-        string directory = VehicleFolder(vehicleId);
-        if (!Directory.Exists(directory))
+        backupLocalSnapshot = false;
+        string[] paths;
+        try
+        {
+            paths = Directory.GetFiles(VehicleFolder(vehicleId), "state-*.json");
+        }
+        catch (DirectoryNotFoundException)
         {
             return [];
         }
 
         List<StateDocument> documents = [];
-        foreach (string path in Directory.GetFiles(directory, "state-*.json").Order(StringComparer.Ordinal))
+        foreach (string path in paths.Order(StringComparer.Ordinal))
         {
-            StateDocument document = ReadDocument<StateDocument>(path);
-            if (document.SchemaVersion != SchemaVersion
-                || document.UpdatedAt == default
-                || document.UpdatedAt.Offset != TimeSpan.Zero
-                || document.State is null)
-            {
-                throw new InvalidDataException($"Unsupported or incomplete vehicle state: {path}");
-            }
-
+            bool isWriteTarget = string.Equals(path, writePath, StringComparison.OrdinalIgnoreCase);
+            StateDocument? document;
             try
             {
-                ValidateState(document.State);
+                document = ReadStateDocument(path);
             }
-            catch (ArgumentException exception)
+            catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new InvalidDataException($"Invalid vehicle state: {path}", exception);
+                continue;
+            }
+            catch (Exception exception) when (exception is InvalidDataException or JsonException)
+            {
+                backupLocalSnapshot |= isWriteTarget;
+                ReportSkippedSnapshot(path, exception.Message, reportWarning);
+                continue;
             }
 
+            if (document is null)
+            {
+                const string reason = "Unsupported vehicle fuel snapshot version.";
+                if (isWriteTarget)
+                {
+                    throw new InvalidDataException($"{reason} The original was not changed: {path}");
+                }
+
+                ReportSkippedSnapshot(path, reason, reportWarning);
+                continue;
+            }
+
+            _reportedSnapshots.Remove(path);
             documents.Add(document);
         }
 
         return [.. documents.OrderBy(document => document.UpdatedAt)];
+    }
+
+    private void ReportSkippedSnapshot(string path, string reason, Action<string>? reportWarning)
+    {
+        if (reportWarning is not null && _reportedSnapshots.Add(path))
+        {
+            reportWarning($"Skipped vehicle fuel snapshot '{path}': {reason}");
+        }
+    }
+
+    private static StateDocument? ReadStateDocument(string path)
+    {
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using JsonDocument json = JsonSerializer.Deserialize<JsonDocument>(stream, s_json)
+            ?? throw new InvalidDataException("The vehicle fuel snapshot is null.");
+        JsonElement root = json.RootElement;
+        if (root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty(nameof(StateDocument.SchemaVersion), out JsonElement version)
+            && version.ValueKind == JsonValueKind.Number
+            && version.TryGetInt32(out int schema)
+            && schema > 0
+            && schema != SchemaVersion)
+        {
+            return null;
+        }
+
+        StateDocument? document = root.Deserialize<StateDocument>(s_json);
+        if (document is null
+            || document.SchemaVersion != SchemaVersion
+            || document.UpdatedAt == default
+            || document.UpdatedAt.Offset != TimeSpan.Zero
+            || document.State is null)
+        {
+            throw new InvalidDataException("Incomplete vehicle fuel snapshot.");
+        }
+
+        try
+        {
+            ValidateState(document.State);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidDataException("Invalid vehicle fuel snapshot.", exception);
+        }
+
+        return document;
     }
 
     private static VehicleFuelState MergeHistory(VehicleFuelState baseline, StateDocument[] documents)
@@ -296,7 +383,7 @@ internal sealed class VehicleProfileStore
         }
     }
 
-    private static void WriteDocument<T>(string path, T document)
+    private static void WriteDocument<T>(string path, T document, string? backup = null)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(document, s_json);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -313,7 +400,14 @@ internal sealed class VehicleProfileStore
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporary, path, overwrite: true);
+            if (backup is null)
+            {
+                File.Move(temporary, path, overwrite: true);
+            }
+            else
+            {
+                File.Replace(temporary, path, backup);
+            }
         }
         finally
         {

@@ -130,7 +130,7 @@ public partial class MainForm
             }
             catch (Exception exception) when (IsVehicleStorageError(exception))
             {
-                ShowError("Cannot load the car's shared fuel data. Use Options > Fuel > Car profiles to retry.", exception);
+                _log.Warning($"Cannot load the car's shared fuel data. Use Options > Fuel > Car profiles to retry. {exception.Message}");
             }
         }
 
@@ -187,7 +187,8 @@ public partial class MainForm
             || readings.FuelLevel.Status == ObdReadingStatus.Valid;
 
     private static bool IsVehicleStorageError(Exception exception)
-        => exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException;
+        => exception is IOException or InvalidDataException or UnauthorizedAccessException
+            or JsonException or ArgumentException or InvalidOperationException;
 
     private void ShowVehicleProfiles(IWin32Window owner, VehicleIdentification? identity = null, VehicleProfile? suggested = null)
     {
@@ -280,7 +281,7 @@ public partial class MainForm
 
     private void ActivateVehicleProfile(VehicleProfile profile)
     {
-        VehicleFuelState state = _vehicleStore!.LoadState(profile.Id);
+        VehicleFuelState state = _vehicleStore!.LoadState(profile.Id, _log.Warning);
         _vehicleProfile = profile;
         _activeProfileForConnection = true;
         _vehicleFuelState = state;
@@ -364,7 +365,7 @@ public partial class MainForm
             PendingReport = _pendingReportedFill,
             Sessions = sessions
         };
-        _vehicleStore.SaveState(_vehicleProfile.Id, _vehicleFuelState);
+        _vehicleStore.SaveState(_vehicleProfile.Id, _vehicleFuelState, _log.Warning);
         _lastSharedFuelSave = DateTimeOffset.UtcNow;
     }
 
@@ -382,7 +383,7 @@ public partial class MainForm
         catch (Exception exception) when (IsVehicleStorageError(exception))
         {
             _sharedFuelSaveFailed = true;
-            ShowError("Shared fuel data could not be saved. Data remains in memory; check OneDrive and reselect the car to retry.", exception);
+            _log.Warning($"Shared fuel data could not be saved. Data remains in memory; check OneDrive and reselect the car to retry. {exception.Message}");
         }
     }
 }

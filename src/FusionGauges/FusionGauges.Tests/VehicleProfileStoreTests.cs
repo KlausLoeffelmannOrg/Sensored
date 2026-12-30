@@ -174,23 +174,87 @@ public sealed class VehicleProfileStoreTests : IDisposable
     }
 
     [Theory]
+    [InlineData("\0\0\0")]
     [InlineData("{")]
     [InlineData("null")]
     [InlineData("{}")]
     [InlineData("{\"SchemaVersion\":1,\"UpdatedAt\":\"2026-12-01T00:00:00Z\",\"State\":null}")]
     [InlineData("{\"SchemaVersion\":1,\"UpdatedAt\":\"2026-12-01T00:00:00Z\",\"State\":{}}")]
-    public void MalformedStateCannotBeLoadedOrOverwritten(string json)
+    public void MalformedRemoteSnapshotsDoNotHideHealthyHistoryOrBlockSaving(string json)
     {
         VehicleProfileStore store = new(_folder, FirstDevice);
         Guid vehicleId = Guid.NewGuid();
+        ConsumptionBlock session = Session(DateTimeOffset.UnixEpoch);
+        store.SaveState(vehicleId, new VehicleFuelState { Sessions = [session] });
         string path = StatePath(vehicleId, SecondDevice);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, json);
+        List<string> warnings = [];
 
-        Assert.Throws<InvalidDataException>(() => store.LoadState(vehicleId));
-        Assert.Throws<InvalidDataException>(() => store.SaveState(vehicleId, new VehicleFuelState()));
+        Assert.Equal(session, Assert.Single(store.LoadState(vehicleId, warnings.Add).Sessions));
+        store.SaveState(vehicleId, new VehicleFuelState(), warnings.Add);
+        Assert.Equal(session, Assert.Single(store.LoadState(vehicleId, warnings.Add).Sessions));
+        Assert.Contains(path, Assert.Single(warnings));
         Assert.Equal(json, File.ReadAllText(path));
-        Assert.False(File.Exists(StatePath(vehicleId, FirstDevice)));
+    }
+
+    [Fact]
+    public void MalformedLocalSnapshotIsBackedUpAndRecreatedFromRemainingHistory()
+    {
+        VehicleProfileStore store = new(_folder, FirstDevice);
+        VehicleProfileStore remote = new(_folder, SecondDevice);
+        Guid vehicleId = Guid.NewGuid();
+        ConsumptionBlock session = Session(DateTimeOffset.UnixEpoch);
+        remote.SaveState(vehicleId, new VehicleFuelState { Sessions = [session] });
+        string path = StatePath(vehicleId, FirstDevice);
+        byte[] corrupt = [0, 0, 0, 0];
+        File.WriteAllBytes(path, corrupt);
+
+        VehicleFuelState recovered = store.LoadState(vehicleId);
+        Assert.Equal(session, Assert.Single(recovered.Sessions));
+        Assert.Equal(corrupt, File.ReadAllBytes(path));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.corrupt"));
+
+        store.SaveState(vehicleId, recovered);
+        string backup = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.corrupt"));
+        Assert.Equal(corrupt, File.ReadAllBytes(backup));
+
+        File.Delete(StatePath(vehicleId, SecondDevice));
+        Assert.Equal(session, Assert.Single(store.LoadState(vehicleId).Sessions));
+    }
+
+    [Fact]
+    public void UnsupportedLocalSnapshotDoesNotBlockReadingButCannotBeOverwritten()
+    {
+        VehicleProfileStore store = new(_folder, FirstDevice);
+        Guid vehicleId = Guid.NewGuid();
+        string path = StatePath(vehicleId, FirstDevice);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        const string future = """{"SchemaVersion":2,"DifferentStateFormat":{}}""";
+        File.WriteAllText(path, future);
+
+        Assert.Empty(store.LoadState(vehicleId).Sessions);
+        Assert.Throws<InvalidDataException>(() => store.SaveState(vehicleId, new VehicleFuelState()));
+        Assert.Equal(future, File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!));
+    }
+
+    [Fact]
+    public void MissingSnapshotCanBeRecreatedWithoutReplacingTheProfile()
+    {
+        VehicleProfileStore store = new(_folder, FirstDevice);
+        VehicleProfile profile = new() { Name = "First car" };
+        store.SaveProfile(profile);
+        string path = StatePath(profile.Id, FirstDevice);
+        store.SaveState(profile.Id, new VehicleFuelState { LearnedCapacityLiters = 55d });
+        File.Delete(path);
+
+        VehicleFuelState recovered = store.LoadState(profile.Id);
+        Assert.Null(recovered.LearnedCapacityLiters);
+        store.SaveState(profile.Id, recovered with { LearnedCapacityLiters = 60d });
+
+        Assert.Equal(60d, store.LoadState(profile.Id).LearnedCapacityLiters);
+        Assert.Equal(profile, Assert.Single(store.LoadProfiles()));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.corrupt"));
     }
 
     [Theory]
